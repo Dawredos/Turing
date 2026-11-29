@@ -1,0 +1,283 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MyTuring</string>
+
+    <!-- Navigasi -->
+    <string name="nav_map">Peta</string>
+    <string name="nav_garage">Garasi</string>
+    <string name="nav_intercom">Interkom</string>
+
+    <!-- Izin -->
+    <string name="permission_title">Izin Diperlukan</string>
+    <string name="permission_message">MyTuring membutuhkan izin lokasi, mikrofon, Bluetooth, dan notifikasi agar speedometer, interkom, dan pelacakan perjalanan dapat berfungsi.</string>
+    <string name="permission_allow">Izinkan</string>
+    <string name="permission_later">Nanti</string>
+    <string name="permission_denied">Beberapa izin ditolak. Fitur tertentu mungkin tidak berfungsi.</string>
+    <string name="action_settings">Pengaturan</string>
+
+    <!-- Peta -->
+    <string name="speed_unit">km/jam</string>
+    <string name="speed_zero">0</string>
+    <string name="trip_distance_label">Jarak perjalanan</string>
+    <string name="trip_distance_zero">0,0 km</string>
+    <string name="gps_tracking">Pelacakan GPS</string>
+    <string name="gps_status_on">Aktif: merekam kecepatan &amp; perjalanan</string>
+    <string name="gps_status_off">Nonaktif: hemat baterai</string>
+
+    <!-- Garasi -->
+    <string name="garage_title">Garasi Saya</string>
+    <string name="garage_subtitle">Pantau odometer dan jadwal servis motor Anda</string>
+    <string name="garage_empty_title">Belum ada motor</string>
+    <string name="garage_empty_message">Tambahkan motor untuk memantau odometer, ganti oli, dan penggantian filter udara.</string>
+    <string name="garage_add_bike">Tambah Motor</string>
+
+    <!-- Interkom -->
+    <string name="intercom_title">Interkom Rombongan</string>
+    <string name="intercom_subtitle">Ngobrol langsung antar rider tanpa internet</string>
+    <string name="intercom_master_switch">Interkom</string>
+    <string name="intercom_master_hint">Hidupkan untuk terhubung dengan rider di sekitar</string>
+    <string name="intercom_status_label">Status</string>
+    <string name="intercom_status_off">Nonaktif</string>
+    <string name="intercom_status_on">Aktif: mencari rider di sekitar…</string>
+    <string name="intercom_peers_label">Rider terhubung</string>
+    <string name="intercom_peers_zero">0 rider</string>
+    <string name="intercom_status_starting">Memulai interkom…</string>
+    <string name="intercom_status_stopping">Menghentikan interkom…</string>
+    <string name="intercom_status_connected">Aktif: terhubung dengan %1$d rider</string>
+    <string name="intercom_status_talking">Berbicara</string>
+    <string name="intercom_peers_count">%1$d rider</string>
+    <string name="intercom_audio_title">Pengaturan Audio</string>
+    <string name="intercom_mute">Bisukan mikrofon</string>
+    <string name="intercom_mute_hint">Tetap mendengar rider lain</string>
+    <string name="intercom_boost_label">Volume suara rider</string>
+    <string name="intercom_effects_label">Filter suara</string>
+    <string name="intercom_effects_inactive">Aktif saat interkom menyala</string>
+    <string name="intercom_effect_echo">Peredam gema</string>
+    <string name="intercom_effect_noise">Peredam bising angin &amp; mesin</string>
+    <string name="intercom_effect_loudness">Penguat volume</string>
+    <string name="intercom_effect_unsupported">tidak didukung</string>
+    <string name="intercom_permission_needed">Izin mikrofon, Bluetooth, Wi-Fi sekitar, dan lokasi diperlukan untuk interkom.</string>
+    <string name="intercom_error_foreground">Layanan interkom tidak dapat dijalankan di latar belakang.</string>
+    <string name="intercom_channel_name">Interkom MyTuring</string>
+    <string name="intercom_channel_desc">Menjaga interkom tetap aktif saat layar terkunci</string>
+    <string name="intercom_notif_title">Interkom MyTuring aktif</string>
+    <string name="intercom_notif_starting">Memulai interkom…</string>
+    <string name="intercom_notif_searching">Mencari rider di sekitar…</string>
+    <string name="intercom_notif_connected">Terhubung dengan %1$d rider</string>
+    <string name="intercom_notif_muted_suffix"> • Mikrofon dibisukan</string>
+    <string name="intercom_notif_mute">Bisukan</string>
+    <string name="intercom_notif_unmute">Aktifkan mikrofon</string>
+    <string name="intercom_notif_stop">Matikan</string>
+
+    <!-- Umum -->
+    <string name="action_save">Simpan</string>
+    <string name="action_cancel">Batal</string>
+    <string name="action_delete">Hapus</string>
+    <string name="more_options">Opsi lainnya</string>
+
+    <!-- Garasi: kartu -->
+    <string name="garage_odometer_label">Odometer</string>
+    <string name="garage_bike_subtitle">Tahun %1$d</string>
+    <string name="garage_btn_update_odometer">Perbarui Odometer</string>
+    <string name="garage_btn_oil_done">Oli Diganti</string>
+    <string name="garage_btn_filter_done">Filter Diganti</string>
+    <string name="menu_edit">Ubah data</string>
+    <string name="menu_delete">Hapus motor</string>
+
+    <!-- Garasi: status servis -->
+    <string name="service_oil_title">Ganti Oli</string>
+    <string name="service_air_title">Filter Udara</string>
+    <string name="service_level_ok">Aman</string>
+    <string name="service_level_soon">Segera servis</string>
+    <string name="service_level_overdue">Lewat jadwal</string>
+    <string name="service_detail_remaining">Sisa %1$s lagi (interval %2$s)</string>
+    <string name="service_detail_overdue">Lewat %1$s dari jadwal. Segera servis!</string>
+
+    <!-- Garasi: form -->
+    <string name="form_title_add">Tambah Motor</string>
+    <string name="form_title_edit">Ubah Data Motor</string>
+    <string name="form_brand">Merek (contoh: Honda)</string>
+    <string name="form_model">Model (contoh: Vario 160)</string>
+    <string name="form_year">Tahun</string>
+    <string name="form_plate">Plat nomor</string>
+    <string name="form_odometer">Odometer saat ini</string>
+    <string name="form_section_service">Jadwal Servis</string>
+    <string name="form_oil_interval">Interval ganti oli</string>
+    <string name="form_air_interval">Interval ganti filter udara</string>
+    <string name="form_last_oil">Odometer terakhir ganti oli</string>
+    <string name="form_last_air">Odometer terakhir ganti filter udara</string>
+    <string name="form_last_helper">Kosongkan jika baru diganti sekarang</string>
+
+    <!-- Garasi: validasi -->
+    <string name="error_brand_required">Merek wajib diisi</string>
+    <string name="error_model_required">Model wajib diisi</string>
+    <string name="error_plate_required">Plat nomor wajib diisi</string>
+    <string name="error_year_invalid">Tahun tidak valid</string>
+    <string name="error_odometer_invalid">Odometer tidak valid</string>
+    <string name="error_interval_invalid">Interval harus lebih dari 0</string>
+    <string name="error_last_service_too_high">Tidak boleh lebih besar dari odometer saat ini</string>
+    <string name="error_odometer_lower">Tidak boleh lebih kecil dari odometer saat ini</string>
+
+    <!-- Garasi: dialog odometer -->
+    <string name="odo_dialog_title">Perbarui Odometer</string>
+    <string name="odo_dialog_current">Odometer saat ini: %1$s</string>
+    <string name="odo_dialog_new">Odometer baru</string>
+
+    <!-- Garasi: konfirmasi & pesan -->
+    <string name="confirm_log">Ya, catat</string>
+    <string name="confirm_oil_title">Catat ganti oli</string>
+    <string name="confirm_oil_message">Oli diganti pada odometer %1$s? Hitungan interval akan diulang dari sini.</string>
+    <string name="confirm_filter_title">Catat ganti filter udara</string>
+    <string name="confirm_filter_message">Filter udara diganti pada odometer %1$s? Hitungan interval akan diulang dari sini.</string>
+    <string name="confirm_delete_title">Hapus motor?</string>
+    <string name="confirm_delete_message">Data %1$s (%2$s) akan dihapus permanen.</string>
+    <string name="msg_bike_saved">Data motor disimpan</string>
+    <string name="msg_bike_deleted">Motor dihapus</string>
+    <string name="msg_odometer_updated">Odometer diperbarui</string>
+    <string name="msg_oil_logged">Ganti oli dicatat</string>
+    <string name="msg_filter_logged">Ganti filter udara dicatat</string>
+
+    <!-- Peta & GPS -->
+    <string name="map_status_searching">Aktif: menunggu sinyal GPS…</string>
+    <string name="map_max_speed">Kecepatan maks: %1$d km/jam</string>
+    <string name="map_reset_trip">Setel Ulang</string>
+    <string name="map_recenter">Pusatkan ke lokasi saya</string>
+    <string name="map_no_location">Lokasi belum tersedia. Aktifkan pelacakan GPS terlebih dahulu.</string>
+    <string name="map_permission_needed">Izin lokasi akurat diperlukan untuk speedometer GPS.</string>
+    <string name="gps_off_title">GPS Nonaktif</string>
+    <string name="gps_off_message">Aktifkan layanan lokasi agar kecepatan dan perjalanan dapat direkam.</string>
+    <string name="gps_open_settings">Buka Pengaturan</string>
+
+    <!-- Splash -->
+    <string name="splash_tagline">Teman Perjalanan Rider Motor</string>
+    <string name="splash_percent">%1$d%%</string>
+    <string name="splash_percent_zero">0%</string>
+    <string name="splash_hint_1">Menyiapkan mesin…</string>
+    <string name="splash_hint_2">Memuat peta…</string>
+    <string name="splash_hint_3">Menyambungkan interkom…</string>
+    <string name="splash_hint_4">Siap berangkat!</string>
+    <string name="map_brand">Logo MyTuring</string>
+
+    <!-- Pencarian tujuan & navigasi -->
+    <string name="search_hint">Cari tujuan (nama tempat atau alamat)</string>
+    <string name="search_clear">Hapus pencarian</string>
+    <string name="search_go">Cari</string>
+    <string name="search_pick_map">Pilih titik tujuan di peta</string>
+    <string name="search_loading">Mencari tempat…</string>
+    <string name="search_not_found">Tempat tidak ditemukan. Coba kata kunci lain.</string>
+    <string name="search_error">Gagal mencari. Periksa koneksi internet.</string>
+    <string name="search_too_short">Ketik minimal 3 huruf.</string>
+    <string name="pin_hint">Geser peta hingga pin tepat di tujuan Anda</string>
+    <string name="pin_confirm">Pilih titik ini</string>
+    <string name="pin_cancel">Batal</string>
+    <string name="nav_dest_pin">Titik di peta</string>
+    <string name="nav_longpress_title">Navigasi ke titik ini?</string>
+    <string name="nav_longpress_message">Hitung rute dari lokasi Anda ke titik yang ditekan lama di peta.</string>
+    <string name="nav_start">Mulai</string>
+    <string name="nav_remaining_label">Sisa jarak</string>
+    <string name="nav_eta_label">Estimasi tiba</string>
+    <string name="nav_eta_sub">%1$s lagi</string>
+    <string name="nav_calculating">Menghitung rute…</string>
+    <string name="nav_rerouting">Keluar jalur. Menghitung ulang rute…</string>
+    <string name="nav_arrived">Anda telah tiba di tujuan</string>
+    <string name="nav_stop">Hentikan Navigasi</string>
+    <string name="nav_done">Selesai</string>
+    <string name="nav_duration_min">%1$d mnt</string>
+    <string name="nav_duration_hour_min">%1$d j %2$d mnt</string>
+    <string name="nav_error_no_location">Lokasi Anda belum terdeteksi. Aktifkan GPS lalu coba lagi.</string>
+    <string name="nav_error_no_route">Rute ke tujuan tersebut tidak ditemukan.</string>
+    <string name="nav_error_network">Gagal mengambil rute. Periksa koneksi internet.</string>
+
+    <!-- Radar rombongan -->
+    <string name="radar_title">Radar Rombongan</string>
+    <string name="radar_off_hint">Lacak teman yang touring bersama Anda</string>
+    <string name="radar_mode_internet">Mode Internet (Hemat Data)</string>
+    <string name="radar_mode_hint_p2p">Mati = Mode Offline (P2P): tanpa kuota, jarak dekat</string>
+    <string name="radar_mode_hint_internet">Nyala: posisi disinkronkan tiap ±12 detik agar hemat kuota</string>
+    <string name="radar_offline_need_link">Mode Offline memakai koneksi Interkom. Nyalakan Interkom untuk terhubung.</string>
+    <string name="radar_btn_start_intercom">Nyalakan Interkom</string>
+    <string name="radar_dialog_title">Nyalakan Interkom?</string>
+    <string name="radar_dialog_message">Mode Offline (P2P) membagikan lokasi lewat koneksi Interkom antar rider. Interkom akan menyalakan mikrofon; Anda bisa membisukannya di tab Interkom.</string>
+    <string name="radar_dialog_yes">Nyalakan</string>
+    <string name="radar_searching">Mencari teman di sekitar…</string>
+    <string name="radar_friends_count">%1$d teman di radar</string>
+    <string name="radar_nearest"> • terdekat %1$s</string>
+    <string name="radar_friend_default_name">Rider</string>
+    <string name="radar_friend_ago">Diperbarui %1$d dtk lalu</string>
+    <string name="radar_server_missing">Server rombongan belum diatur. Isi FIREBASE_DB_URL di RadarConfig.kt.</string>
+    <string name="radar_net_error">Koneksi bermasalah, mencoba lagi…</string>
+    <string name="radar_room_button">Kode: %1$s</string>
+    <string name="radar_room_title">Kode Rombongan</string>
+    <string name="radar_room_message">Semua teman harus memakai kode yang sama (6–20 huruf atau angka). Jaga kerahasiaan kode ini.</string>
+    <string name="radar_room_hint">Kode rombongan</string>
+    <string name="radar_room_save">Simpan</string>
+    <string name="radar_room_random">Acak</string>
+    <string name="radar_room_invalid">Kode harus 6–20 huruf atau angka.</string>
+
+    <!-- Slider volume -->
+    <string name="intercom_boost_label_fmt">%1$d%%</string>
+    <string name="intercom_boost_normal">0% (Normal)</string>
+    <string name="intercom_boost_value">%1$d%% (+%2$.1f dB)</string>
+    <string name="intercom_boost_min">0% (Normal)</string>
+    <string name="intercom_boost_max">300% (+24 dB)</string>
+    <string name="intercom_boost_warn">Di atas 200% suara bisa terdengar pecah. Turunkan jika kurang jelas.</string>
+
+    <!-- Pemutar musik -->
+    <string name="music_title">Pemutar Musik</string>
+    <string name="music_no_track">Belum ada lagu</string>
+    <string name="music_pick_hint">Pilih file musik dari ponsel Anda</string>
+    <string name="music_pick">Pilih Lagu</string>
+    <string name="music_prev">Lagu sebelumnya</string>
+    <string name="music_next">Lagu berikutnya</string>
+    <string name="music_play">Putar</string>
+    <string name="music_pause">Jeda</string>
+    <string name="music_position_in_queue">Lagu %1$d dari %2$d</string>
+    <string name="music_ducked">Volume dikecilkan (rider bicara)</string>
+    <string name="music_ducking">Auto-ducking</string>
+    <string name="music_ducking_hint">Musik mengecil otomatis saat suara rider masuk</string>
+    <string name="music_time_zero">0:00 / 0:00</string>
+    <string name="music_error_play">Lagu tidak dapat diputar.</string>
+    <string name="music_error_focus">Audio sedang dipakai aplikasi lain (mis. panggilan telepon).</string>
+    <string name="music_channel_name">Pemutar Musik MyTuring</string>
+    <string name="music_channel_desc">Kontrol musik saat berkendara</string>
+    <string name="music_notif_playing">Sedang diputar</string>
+    <string name="music_notif_paused">Dijeda</string>
+
+    <!-- Panel peta yang bisa diciutkan -->
+    <string name="panel_collapse">Tutup</string>
+    <string name="panel_focus">Sembunyikan panel (mode fokus)</string>
+    <string name="panel_unfocus">Tampilkan panel</string>
+    <string name="nav_compact_fmt">%1$s • Tiba %2$s • %3$s</string>
+
+    <!-- Profil rider & detail teman -->
+    <string name="radar_profile_title">Profil Rider</string>
+    <string name="radar_profile_hint">Nama dan warna ini tampil di peta teman-teman Anda.</string>
+    <string name="radar_profile_name_hint">Nama - Motor (mis. Budi - Vario)</string>
+    <string name="radar_profile_color">Warna marker</string>
+    <string name="radar_profile_button">Profil: %1$s</string>
+    <string name="radar_profile_invalid">Nama tidak boleh kosong.</string>
+    <string name="radar_need_p2p_intercom">Interkom sedang memakai mode Internet. Matikan Interkom, nonaktifkan mode Internet di tab Interkom, lalu nyalakan lagi untuk memakai P2P.</string>
+    <string name="friend_navigate">Navigasi ke teman</string>
+    <string name="friend_via_p2p">P2P</string>
+    <string name="friend_via_internet">Internet</string>
+    <string name="friend_status_online">● Online • via %1$s</string>
+    <string name="friend_status_offline">● Offline • via %1$s</string>
+    <string name="friend_speed">Kecepatan: %1$d km/jam</string>
+    <string name="friend_speed_last">Kecepatan terakhir: %1$d km/jam</string>
+    <string name="friend_last_seen">Terakhir terlihat: %1$s (%2$s)</string>
+    <string name="friend_distance">Jarak dari Anda: %1$s</string>
+    <string name="friend_ago_now">baru saja</string>
+    <string name="friend_ago_sec">%1$d dtk lalu</string>
+    <string name="friend_ago_min">%1$d mnt lalu</string>
+    <string name="friend_ago_hour">%1$d jam lalu</string>
+
+    <!-- Interkom Internet (WebRTC P2P, signaling Firebase) -->
+    <string name="intercom_mode_internet">Mode Internet (WebRTC P2P)</string>
+    <string name="intercom_mode_hint_p2p">Mati = Mode P2P: tanpa kuota, jarak dekat</string>
+    <string name="intercom_mode_hint_internet">Nyala: suara langsung antar-ponsel lewat internet (WebRTC), terenkripsi, tanpa server relay</string>
+    <string name="intercom_firebase_missing">URL Firebase belum diatur. Isi FIREBASE_DB_URL di radar/RadarConfig.kt.</string>
+    <string name="intercom_net_idle">Siap tersambung ke rombongan saat Interkom dinyalakan.</string>
+    <string name="intercom_net_connecting">Menyambung ke rombongan…</string>
+    <string name="intercom_net_connected">Tersambung • suara langsung P2P, terenkripsi</string>
+    <string name="intercom_notif_net_connecting">Menyambung ke rombongan…</string>
+</resources>

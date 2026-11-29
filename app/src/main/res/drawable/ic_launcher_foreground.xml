@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Logo MyTuring diberi ruang aman 20% agar tidak terpotong mask ikon adaptif. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_myturing_logo"
+    android:inset="20%" />

@@ -1,0 +1,326 @@
+package com.turing.rider.ui.intercom
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.OpenableColumns
+import android.provider.Settings
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.isVisible
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.slider.Slider
+import com.google.android.material.snackbar.Snackbar
+import com.turing.rider.R
+import com.turing.rider.audio.BoostScale
+import com.turing.rider.databinding.FragmentIntercomBinding
+import com.turing.rider.service.IntercomService
+import com.turing.rider.service.IntercomState
+import com.turing.rider.service.IntercomStateHolder
+import com.turing.rider.service.IntercomStatus
+import com.turing.rider.service.IntercomTransport
+import com.turing.rider.service.MusicService
+import com.turing.rider.service.MusicState
+import com.turing.rider.service.MusicStateHolder
+import com.turing.rider.service.Track
+import com.turing.rider.radar.RiderProfile
+import com.turing.rider.ui.common.RoomCodeDialog
+import com.turing.rider.radar.RadarConfig
+import com.turing.rider.util.PermissionHelper
+import kotlinx.coroutines.launch
+
+class IntercomFragment : Fragment() {
+
+    private var _binding: FragmentIntercomBinding? = null
+    private val binding get() = _binding!!
+
+    /** true saat UI sedang menyalin state ke widget, supaya listener tidak ikut terpicu. */
+    private var syncing = false
+
+    /** true saat pengguna sedang menggeser bilah posisi lagu (jangan ditimpa update dari service). */
+    private var seeking = false
+
+    private val musicPicker =
+        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            if (uris.isNullOrEmpty()) return@registerForActivityResult
+            val tracks = uris.map { uri ->
+                try {
+                    requireContext().contentResolver.takePersistableUriPermission(
+                        uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                } catch (_: SecurityException) { /* tetap coba putar; izin sementara masih berlaku */ }
+                Track(uri.toString(), displayName(uri))
+            }
+            MusicStateHolder.setQueue(tracks)
+            MusicService.playIndex(requireContext(), 0)
+        }
+
+    private val permissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            if (PermissionHelper.intercomMissing(requireContext()).isEmpty()) {
+                IntercomService.start(requireContext())
+            } else {
+                setSwitchChecked(false)
+                Snackbar.make(binding.root, R.string.intercom_permission_needed, Snackbar.LENGTH_LONG)
+                    .setAction(R.string.action_settings) {
+                        startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.fromParts("package", requireContext().packageName, null)
+                            }
+                        )
+                    }
+                    .show()
+            }
+        }
+
+    override fun onCreateView(
+        inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
+    ): View {
+        _binding = FragmentIntercomBinding.inflate(inflater, container, false)
+        return binding.root
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+
+        // Master ON/OFF
+        binding.switchIntercom.setOnCheckedChangeListener { _, isChecked ->
+            if (syncing) return@setOnCheckedChangeListener
+            if (isChecked) turnOn() else IntercomService.stop(requireContext())
+        }
+
+        // Mode koneksi: P2P offline atau Internet (WebRTC P2P). Hanya bisa diganti saat interkom mati.
+        RiderProfile.init(requireContext())
+        IntercomStateHolder.setTransport(
+            if (RiderProfile.internetIntercom.value) IntercomTransport.INTERNET else IntercomTransport.P2P
+        )
+        binding.switchInternetMode.setOnCheckedChangeListener { _, isChecked ->
+            if (syncing) return@setOnCheckedChangeListener
+            RiderProfile.setInternetIntercom(isChecked)
+            IntercomStateHolder.setTransport(if (isChecked) IntercomTransport.INTERNET else IntercomTransport.P2P)
+        }
+        binding.btnIntercomRoom.setOnClickListener { RoomCodeDialog.show(requireContext()) }
+
+        // Bisukan mikrofon
+        binding.switchMute.setOnCheckedChangeListener { _, isChecked ->
+            if (!syncing) IntercomStateHolder.setMuted(isChecked)
+        }
+
+        // Slider penguat volume suara rider: 0% (normal) .. 300% (+24 dB)
+        binding.sliderBoost.valueTo = BoostScale.MAX_PERCENT.toFloat()
+        binding.sliderBoost.setLabelFormatter { getString(R.string.intercom_boost_label_fmt, it.toInt()) }
+        binding.sliderBoost.addOnChangeListener { _, value, fromUser ->
+            if (fromUser && !syncing) IntercomStateHolder.setBoostPercent(value.toInt())
+            showBoostValue(value.toInt())
+        }
+
+        setupMusic()
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { IntercomStateHolder.state.collect { render(it) } }
+                launch { MusicStateHolder.state.collect { renderMusic(it) } }
+                launch {
+                    RiderProfile.room.collect {
+                        binding.btnIntercomRoom.text = getString(R.string.radar_room_button, it)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showBoostValue(percent: Int) {
+        binding.tvBoostValue.text = if (percent == 0) {
+            getString(R.string.intercom_boost_normal)
+        } else {
+            getString(R.string.intercom_boost_value, percent, BoostScale.toDb(percent))
+        }
+        binding.tvBoostWarn.visibility =
+            if (percent > BoostScale.WARN_ABOVE_PERCENT) View.VISIBLE else View.GONE
+    }
+
+    // ---------------------------------------------------------------- pemutar musik
+
+    private fun setupMusic() {
+        val ctx = requireContext()
+        binding.btnPickMusic.setOnClickListener { musicPicker.launch(arrayOf("audio/*")) }
+        binding.btnPlayPause.setOnClickListener {
+            val m = MusicStateHolder.state.value
+            when {
+                m.queue.isEmpty() -> musicPicker.launch(arrayOf("audio/*"))
+                m.active -> MusicService.toggle(ctx)
+                else -> MusicService.playIndex(ctx, m.index.coerceAtLeast(0))
+            }
+        }
+        binding.btnNext.setOnClickListener { if (MusicStateHolder.state.value.active) MusicService.next(ctx) }
+        binding.btnPrev.setOnClickListener { if (MusicStateHolder.state.value.active) MusicService.previous(ctx) }
+        binding.switchDucking.setOnCheckedChangeListener { _, checked ->
+            if (!syncing) MusicStateHolder.setDucking(checked)
+        }
+        binding.sliderMusic.setLabelFormatter { formatTime(it.toInt()) }
+        binding.sliderMusic.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
+            override fun onStartTrackingTouch(slider: Slider) {
+                seeking = true
+            }
+
+            override fun onStopTrackingTouch(slider: Slider) {
+                seeking = false
+                if (MusicStateHolder.state.value.active) MusicService.seekTo(requireContext(), slider.value.toInt())
+            }
+        })
+    }
+
+    private fun renderMusic(m: MusicState) {
+        syncing = true
+        binding.tvTrackTitle.text = m.current?.title ?: getString(R.string.music_no_track)
+        binding.tvTrackInfo.text = if (m.queue.isEmpty()) {
+            getString(R.string.music_pick_hint)
+        } else {
+            var info = getString(R.string.music_position_in_queue, m.index + 1, m.queue.size)
+            if (m.ducked) info += " • " + getString(R.string.music_ducked)
+            info
+        }
+        binding.btnPlayPause.setIconResource(if (m.playing) R.drawable.ic_pause else R.drawable.ic_play)
+        binding.btnPlayPause.contentDescription =
+            getString(if (m.playing) R.string.music_pause else R.string.music_play)
+        binding.switchDucking.isChecked = m.duckingEnabled
+
+        if (!seeking) {
+            setSeek(m.positionMs, m.durationMs)
+            binding.tvMusicTime.text = "${formatTime(m.positionMs)} / ${formatTime(m.durationMs)}"
+        }
+        syncing = false
+
+        m.error?.let {
+            Snackbar.make(binding.root, it, Snackbar.LENGTH_LONG).show()
+            MusicStateHolder.clearError()
+        }
+    }
+
+    /** Urutan set valueTo/value dijaga agar nilai tidak pernah di luar rentang (Slider akan crash). */
+    private fun setSeek(positionMs: Int, durationMs: Int) {
+        val slider = binding.sliderMusic
+        val to = maxOf(1f, durationMs.toFloat())
+        val value = positionMs.toFloat().coerceIn(0f, to)
+        if (to < slider.value) {
+            slider.value = value
+            slider.valueTo = to
+        } else {
+            slider.valueTo = to
+            slider.value = value
+        }
+        slider.isEnabled = durationMs > 0
+    }
+
+    private fun formatTime(ms: Int): String {
+        val total = ms / 1000
+        return String.format(java.util.Locale.US, "%d:%02d", total / 60, total % 60)
+    }
+
+    private fun displayName(uri: Uri): String {
+        val cursor = requireContext().contentResolver.query(
+            uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+        )
+        val name = cursor?.use { if (it.moveToFirst()) it.getString(0) else null }
+        return (name ?: uri.lastPathSegment ?: getString(R.string.music_no_track)).substringBeforeLast('.')
+    }
+
+    private fun turnOn() {
+        val missing = PermissionHelper.missingPermissions(requireContext())
+        if (PermissionHelper.intercomMissing(requireContext()).isEmpty()) {
+            IntercomService.start(requireContext())
+        } else {
+            permissionLauncher.launch(missing)
+        }
+    }
+
+    private fun render(s: IntercomState) {
+        syncing = true
+        val busy = s.status == IntercomStatus.STARTING || s.status == IntercomStatus.STOPPING
+        val on = s.status == IntercomStatus.STARTING || s.status == IntercomStatus.ACTIVE
+        binding.switchIntercom.isChecked = on
+        binding.switchIntercom.isEnabled = !busy
+        binding.switchMute.isChecked = s.muted
+        val internet = s.transport == IntercomTransport.INTERNET
+        binding.switchInternetMode.isChecked = internet
+        binding.switchInternetMode.isEnabled = s.status == IntercomStatus.OFF
+        if (binding.sliderBoost.value != s.boostPercent.toFloat()) {
+            binding.sliderBoost.value = s.boostPercent.toFloat()
+        }
+        showBoostValue(s.boostPercent)
+        syncing = false
+
+        // Mode koneksi
+        binding.tvTransportHint.setText(
+            if (internet) R.string.intercom_mode_hint_internet else R.string.intercom_mode_hint_p2p
+        )
+        binding.btnIntercomRoom.isVisible = internet
+        binding.tvRelayStatus.isVisible = internet
+        binding.tvRelayStatus.text = when {
+            !RadarConfig.FIREBASE_DB_URL.trim().startsWith("https://") -> getString(R.string.intercom_firebase_missing)
+            s.status != IntercomStatus.ACTIVE -> getString(R.string.intercom_net_idle)
+            s.signalingConnected -> getString(R.string.intercom_net_connected)
+            else -> getString(R.string.intercom_net_connecting)
+        }
+
+        // Status
+        var status = when (s.status) {
+            IntercomStatus.OFF -> getString(R.string.intercom_status_off)
+            IntercomStatus.STARTING -> getString(R.string.intercom_status_starting)
+            IntercomStatus.STOPPING -> getString(R.string.intercom_status_stopping)
+            IntercomStatus.ACTIVE ->
+                if (internet && !s.signalingConnected) getString(R.string.intercom_net_connecting)
+                else if (s.peers.isEmpty()) getString(R.string.intercom_status_on)
+                else getString(R.string.intercom_status_connected, s.peers.size)
+        }
+        if (s.status == IntercomStatus.ACTIVE && s.transmitting) {
+            status += " • " + getString(R.string.intercom_status_talking)
+        }
+        binding.tvIntercomStatus.text = status
+
+        // Rider terhubung
+        binding.tvPeerCount.text = if (s.peers.isEmpty()) {
+            getString(R.string.intercom_peers_zero)
+        } else {
+            getString(R.string.intercom_peers_count, s.peers.size)
+        }
+        binding.tvPeerNames.visibility = if (s.peers.isEmpty()) View.GONE else View.VISIBLE
+        binding.tvPeerNames.text = s.peers.joinToString("\n") { it.name }
+
+        // Filter suara
+        binding.tvEffects.text = if (s.status != IntercomStatus.ACTIVE) {
+            getString(R.string.intercom_effects_inactive)
+        } else {
+            val na = getString(R.string.intercom_effect_unsupported)
+            fun line(label: Int, ok: Boolean) =
+                getString(label) + ": " + (if (ok) "✓" else na)
+            listOf(
+                line(R.string.intercom_effect_echo, s.effects.echoCanceler),
+                line(R.string.intercom_effect_noise, s.effects.noiseSuppressor),
+                line(R.string.intercom_effect_loudness, s.effects.loudnessEnhancer)
+            ).joinToString("\n")
+        }
+
+        // Galat sekali tampil
+        s.error?.let {
+            Snackbar.make(binding.root, it, Snackbar.LENGTH_LONG).show()
+            IntercomStateHolder.clearError()
+        }
+    }
+
+    private fun setSwitchChecked(checked: Boolean) {
+        syncing = true
+        binding.switchIntercom.isChecked = checked
+        syncing = false
+    }
+
+    override fun onDestroyView() {
+        super.onDestroyView()
+        _binding = null
+    }
+}
