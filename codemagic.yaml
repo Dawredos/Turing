@@ -1,0 +1,100 @@
+workflows:
+
+  # ---------------------------------------------------------------
+  # APK debug: untuk uji coba di HP (tanpa keystore, langsung jalan)
+  # ---------------------------------------------------------------
+  turing-debug:
+    name: Turing - APK Debug
+    instance_type: linux_x2
+    max_build_duration: 30
+    environment:
+      java: 17
+      vars:
+        PACKAGE_NAME: "com.turing.rider"
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+    cache:
+      cache_paths:
+        - $HOME/.gradle/caches
+        - $HOME/.gradle/wrapper
+    scripts:
+      - name: Atur lokasi Android SDK
+        script: echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/local.properties"
+      - name: Buat Gradle wrapper (proyek belum punya gradlew)
+        script: |
+          if [ ! -f "$CM_BUILD_DIR/gradlew" ]; then
+            gradle wrapper --gradle-version 8.9 --distribution-type bin
+          fi
+          chmod +x "$CM_BUILD_DIR/gradlew"
+      - name: Build APK debug
+        script: ./gradlew assembleDebug --no-daemon --stacktrace
+    artifacts:
+      - app/build/outputs/**/*.apk
+    publishing:
+      email:
+        recipients:
+          - GANTI_DENGAN_EMAIL_ANDA@example.com
+        notify:
+          success: true
+          failure: true
+
+  # ---------------------------------------------------------------
+  # AAB/APK release: ditandatangani keystore (untuk Play Store)
+  #
+  # Siapkan di Codemagic > Teams > Code signing identities > Android keystores,
+  # beri nama referensi "turing_keystore", lalu pakai group variabel kosong
+  # jika tidak ada variabel tambahan.
+  # ---------------------------------------------------------------
+  turing-release:
+    name: Turing - Release (AAB + APK)
+    instance_type: linux_x2
+    max_build_duration: 40
+    environment:
+      java: 17
+      android_signing:
+        - turing_keystore
+      vars:
+        PACKAGE_NAME: "com.turing.rider"
+    cache:
+      cache_paths:
+        - $HOME/.gradle/caches
+        - $HOME/.gradle/wrapper
+    scripts:
+      - name: Atur lokasi Android SDK
+        script: echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/local.properties"
+      - name: Buat Gradle wrapper (proyek belum punya gradlew)
+        script: |
+          if [ ! -f "$CM_BUILD_DIR/gradlew" ]; then
+            gradle wrapper --gradle-version 8.9 --distribution-type bin
+          fi
+          chmod +x "$CM_BUILD_DIR/gradlew"
+      - name: Isi signing config dari Codemagic
+        script: |
+          cat >> "$CM_BUILD_DIR/local.properties" <<EOF
+          storeFile=$CM_KEYSTORE_PATH
+          storePassword=$CM_KEYSTORE_PASSWORD
+          keyAlias=$CM_KEY_ALIAS
+          keyPassword=$CM_KEY_PASSWORD
+          EOF
+      - name: Build AAB dan APK release
+        script: |
+          ./gradlew bundleRelease assembleRelease --no-daemon --stacktrace \
+            -Pandroid.injected.signing.store.file="$CM_KEYSTORE_PATH" \
+            -Pandroid.injected.signing.store.password="$CM_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$CM_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$CM_KEY_PASSWORD"
+    artifacts:
+      - app/build/outputs/**/*.aab
+      - app/build/outputs/**/*.apk
+      - app/build/outputs/**/mapping.txt
+    publishing:
+      email:
+        recipients:
+          - GANTI_DENGAN_EMAIL_ANDA@example.com
+        notify:
+          success: true
+          failure: true
