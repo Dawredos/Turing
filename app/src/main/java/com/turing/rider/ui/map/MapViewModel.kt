@@ -1,0 +1,267 @@
+package com.turing.rider.ui.map
+
+import android.app.Application
+import android.location.Location
+import android.os.SystemClock
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.turing.rider.R
+import com.turing.rider.location.LocationTracker
+import com.turing.rider.location.TrackingState
+import com.turing.rider.navigation.NavState
+import com.turing.rider.navigation.NavStatus
+import com.turing.rider.navigation.NominatimClient
+import com.turing.rider.navigation.OsrmClient
+import com.turing.rider.navigation.RouteResult
+import com.turing.rider.navigation.RouteTracker
+import com.turing.rider.navigation.SearchUi
+import com.turing.rider.radar.RadarController
+import com.turing.rider.radar.RadarState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.osmdroid.util.GeoPoint
+import kotlin.coroutines.resume
+import kotlin.math.max
+
+class MapViewModel(private val app: Application) : AndroidViewModel(app) {
+
+    private val tracker = LocationTracker(app)
+
+    val state: StateFlow<TrackingState> = tracker.state
+    val points: List<GeoPoint> get() = tracker.points
+
+    // ---- Radar rombongan ----
+    private val radarController = RadarController(app, viewModelScope)
+    val radar: StateFlow<RadarState> = radarController.state
+
+    fun radarSetEnabled(on: Boolean) = radarController.setEnabled(on)
+    fun radarSetInternetMode(on: Boolean) = radarController.setInternetMode(on)
+
+    // ---- Navigasi ----
+    private val _nav = MutableStateFlow(NavState())
+    val nav: StateFlow<NavState> = _nav.asStateFlow()
+
+    private val _search = MutableStateFlow(SearchUi())
+    val search: StateFlow<SearchUi> = _search.asStateFlow()
+
+    private var routeTracker: RouteTracker? = null
+    private var navJob: Job? = null
+    private var searchJob: Job? = null
+    private var navStartId = 0
+    private var routeAvgSpeed = 8.0   // m/s, dari rute OSRM
+    private var speedEma = 0.0        // m/s, kecepatan rata-rata halus rider
+    private var offRouteHits = 0
+    private var lastRerouteAt = 0L
+
+    init {
+        viewModelScope.launch {
+            tracker.state.map { it.lastLocation }.filterNotNull().collect(::onLocation)
+        }
+    }
+
+    fun start(): Boolean = tracker.start()
+    fun stop() = tracker.stop()
+    fun resetTrip() = tracker.resetTrip()
+    fun fetchLastKnown(onResult: (Location?) -> Unit) = tracker.fetchLastKnown(onResult)
+
+    // ---------------------------------------------------------------- pencarian tujuan
+
+    fun search(query: String) {
+        val q = query.trim()
+        if (q.length < 3) {
+            _search.value = SearchUi(visible = true, message = app.getString(R.string.search_too_short))
+            return
+        }
+        searchJob?.cancel()
+        _search.value = SearchUi(visible = true, loading = true)
+        searchJob = viewModelScope.launch {
+            try {
+                val near = tracker.state.value.lastLocation?.let { GeoPoint(it.latitude, it.longitude) }
+                val results = withContext(Dispatchers.IO) { NominatimClient.search(q, near) }
+                _search.value = SearchUi(
+                    visible = true,
+                    results = results,
+                    message = if (results.isEmpty()) app.getString(R.string.search_not_found) else null
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _search.value = SearchUi(visible = true, message = app.getString(R.string.search_error))
+            }
+        }
+    }
+
+    fun clearSearch() {
+        searchJob?.cancel()
+        _search.value = SearchUi()
+    }
+
+    // ---------------------------------------------------------------- navigasi
+
+    fun navigateTo(dest: GeoPoint, name: String) {
+        navJob?.cancel()
+        val startId = ++navStartId
+        routeTracker = null
+        _nav.value = NavState(status = NavStatus.LOADING, destination = dest, destinationName = name, startId = startId)
+
+        navJob = viewModelScope.launch {
+            val origin = awaitOrigin()
+            if (origin == null) {
+                failNav(R.string.nav_error_no_location)
+                return@launch
+            }
+            val route = fetchRoute(origin, dest, silent = false) ?: return@launch
+            activate(route, dest, name, startId)
+        }
+    }
+
+    fun stopNavigation() {
+        navJob?.cancel()
+        routeTracker = null
+        offRouteHits = 0
+        _nav.value = NavState()
+    }
+
+    /** UI memanggil ini setelah menampilkan pesan galat. */
+    fun consumeNavError() {
+        if (_nav.value.status == NavStatus.ERROR) _nav.value = NavState()
+    }
+
+    private fun onLocation(loc: Location) {
+        radarController.onOwnLocation(loc)
+        updateNavProgress(loc)
+    }
+
+    private fun activate(route: RouteResult, dest: GeoPoint, name: String, startId: Int) {
+        routeTracker = RouteTracker(route.points)
+        routeAvgSpeed = route.distanceMeters / max(route.durationSeconds, 1.0)
+        offRouteHits = 0
+        val now = System.currentTimeMillis()
+        _nav.update {
+            NavState(
+                status = NavStatus.ACTIVE,
+                destination = dest,
+                destinationName = name,
+                route = route.points,
+                routeVersion = it.routeVersion + 1,
+                startId = startId,
+                remainingMeters = route.distanceMeters,
+                remainingSeconds = route.durationSeconds,
+                etaMillis = now + (route.durationSeconds * 1000).toLong()
+            )
+        }
+        tracker.state.value.lastLocation?.let(::updateNavProgress)
+    }
+
+    private fun updateNavProgress(loc: Location) {
+        val nav = _nav.value
+        if (nav.status != NavStatus.ACTIVE) return
+        val rt = routeTracker ?: return
+
+        val progress = rt.progress(loc.latitude, loc.longitude)
+
+        // ETA dinamis: gabungan kecepatan rider saat ini dan kecepatan rata-rata rute
+        val v = if (loc.hasSpeed()) loc.speed.toDouble() else 0.0
+        if (v > 1.5) speedEma = if (speedEma == 0.0) v else speedEma * 0.8 + v * 0.2
+        val effective = if (speedEma > 3.0) 0.5 * speedEma + 0.5 * routeAvgSpeed else routeAvgSpeed
+        val remainingSec = progress.remainingMeters / max(effective, 2.0)
+        val now = System.currentTimeMillis()
+
+        if (progress.remainingMeters <= ARRIVE_METERS) {
+            _nav.update {
+                it.copy(status = NavStatus.ARRIVED, remainingMeters = 0.0, remainingSeconds = 0.0, etaMillis = now)
+            }
+            return
+        }
+
+        _nav.update {
+            it.copy(
+                remainingMeters = progress.remainingMeters,
+                remainingSeconds = remainingSec,
+                etaMillis = now + (remainingSec * 1000).toLong()
+            )
+        }
+
+        // Keluar jalur beberapa kali berturut-turut -> hitung ulang rute dari posisi sekarang
+        if (progress.offRouteMeters > OFF_ROUTE_METERS) offRouteHits++ else offRouteHits = 0
+        val sinceReroute = SystemClock.elapsedRealtime() - lastRerouteAt
+        if (offRouteHits >= OFF_ROUTE_HITS && sinceReroute > REROUTE_COOLDOWN_MS && !nav.rerouting) {
+            reroute(loc, nav)
+        }
+    }
+
+    private fun reroute(loc: Location, nav: NavState) {
+        val dest = nav.destination ?: return
+        lastRerouteAt = SystemClock.elapsedRealtime()
+        _nav.update { it.copy(rerouting = true) }
+        navJob?.cancel()
+        navJob = viewModelScope.launch {
+            val route = fetchRoute(GeoPoint(loc.latitude, loc.longitude), dest, silent = true)
+            if (route != null) {
+                activate(route, dest, nav.destinationName, nav.startId)
+            } else {
+                _nav.update { it.copy(rerouting = false) } // gagal: tetap pakai rute lama
+            }
+        }
+    }
+
+    /** @return null jika gagal; bila [silent] false, status navigasi menjadi ERROR dengan pesan. */
+    private suspend fun fetchRoute(from: GeoPoint, to: GeoPoint, silent: Boolean): RouteResult? =
+        try {
+            withContext(Dispatchers.IO) { OsrmClient.route(from, to) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!silent) {
+                failNav(
+                    if (e.message?.contains("NoRoute", ignoreCase = true) == true) R.string.nav_error_no_route
+                    else R.string.nav_error_network
+                )
+            }
+            null
+        }
+
+    private fun failNav(messageRes: Int) {
+        routeTracker = null
+        _nav.value = NavState(status = NavStatus.ERROR, message = app.getString(messageRes))
+    }
+
+    /** Titik awal rute: posisi GPS terkini, lalu lokasi terakhir yang diketahui, lalu tunggu fix pertama (maks 8 dtk). */
+    private suspend fun awaitOrigin(): GeoPoint? {
+        tracker.state.value.lastLocation?.let { return GeoPoint(it.latitude, it.longitude) }
+
+        val lastKnown = suspendCancellableCoroutine<Location?> { cont ->
+            tracker.fetchLastKnown { if (cont.isActive) cont.resume(it) }
+        }
+        if (lastKnown != null) return GeoPoint(lastKnown.latitude, lastKnown.longitude)
+
+        val fix = withTimeoutOrNull(8_000L) {
+            tracker.state.map { it.lastLocation }.filterNotNull().first()
+        }
+        return fix?.let { GeoPoint(it.latitude, it.longitude) }
+    }
+
+    override fun onCleared() {
+        tracker.stop()
+        radarController.shutdown()
+    }
+
+    private companion object {
+        const val ARRIVE_METERS = 25.0
+        const val OFF_ROUTE_METERS = 60.0
+        const val OFF_ROUTE_HITS = 3
+        const val REROUTE_COOLDOWN_MS = 15_000L
+    }
+}

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="turing_primary">#059669</color>
+    <color name="turing_dark">#064E3B</color>
+    <color name="turing_accent">#10B981</color>
+    <color name="turing_primary_container">#D1FAE5</color>
+    <color name="turing_background">#F3F4F6</color>
+    <color name="turing_surface">#FFFFFF</color>
+    <color name="turing_text_primary">#111827</color>
+    <color name="turing_text_secondary">#4B5563</color>
+    <color name="turing_outline">#D1D5DB</color>
+    <color name="turing_error">#DC2626</color>
+    <color name="turing_warning">#B45309</color>
+    <color name="turing_route">#2563EB</color>
+    <color name="turing_friend">#F97316</color>
+    <color name="white">#FFFFFF</color>
+    <color name="black">#000000</color>
+</resources>

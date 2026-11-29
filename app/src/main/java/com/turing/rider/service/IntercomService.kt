@@ -1,0 +1,389 @@
+package com.turing.rider.service
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.os.IBinder
+import android.os.PowerManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import com.turing.rider.MainActivity
+import com.turing.rider.R
+import com.turing.rider.audio.AudioEngine
+import com.turing.rider.audio.EffectStatus
+import com.turing.rider.p2p.NearbyIntercom
+import com.turing.rider.p2p.Peer
+import com.turing.rider.radar.RadarConfig
+import com.turing.rider.radar.RadarFix
+import com.turing.rider.radar.RadarHub
+import com.turing.rider.radar.RiderProfile
+import com.turing.rider.voice.WebRtcIntercomManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.Executors
+
+/**
+ * Foreground service interkom: menjaga AudioEngine + Nearby (P2P) atau WebRTC (Internet) tetap hidup
+ * saat layar terkunci atau aplikasi di latar belakang.
+ *
+ * Kontrol dari luar lewat companion ([start], [stop]); mute/boost lewat [IntercomStateHolder].
+ */
+class IntercomService : Service() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** Satu thread untuk operasi audio yang memblokir (start/stop), berurutan dan tidak di UI thread. */
+    private val worker = Executors.newSingleThreadExecutor { Thread(it, "MyTuring-IntercomWorker") }
+    private val workerDispatcher = worker.asCoroutineDispatcher()
+
+    private lateinit var engine: AudioEngine
+    private lateinit var nearby: NearbyIntercom
+    @Volatile private var webrtc: WebRtcIntercomManager? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    private var foregroundStarted = false
+    private var stopping = false
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        createChannel()
+
+        engine = AudioEngine(this, object : AudioEngine.Listener {
+            override fun onCapturedFrame(pcm: ByteArray) {
+                // Hanya dipakai mode P2P (Nearby). Mode Internet: mikrofon dikelola WebRTC sendiri.
+                nearby.broadcast(pcm)
+            }
+
+            override fun onError(message: String) {
+                IntercomStateHolder.setError(message)
+                scope.launch { shutdown() }
+            }
+        })
+
+        nearby = NearbyIntercom(this, object : NearbyIntercom.Callback {
+            private var known = emptySet<String>()
+
+            override fun onPeersChanged(peers: List<Peer>) {
+                val now = peers.map { it.id }.toSet()
+                (known - now).forEach {
+                    engine.removePeer(it)
+                    RadarHub.removePeer(it)
+                }
+                known = now
+                IntercomStateHolder.update { copy(peers = peers) }
+            }
+
+            override fun onAudioReceived(peerId: String, pcm: ByteArray) = engine.playFrame(peerId, pcm)
+
+            override fun onLocationReceived(peerId: String, fix: RadarFix) {
+                val name = IntercomStateHolder.state.value.peers
+                    .firstOrNull { it.id == peerId }?.name ?: getString(R.string.radar_friend_default_name)
+                RadarHub.onRemoteFix(peerId, name, fix)
+            }
+
+            override fun onError(message: String) = IntercomStateHolder.setError(message)
+        })
+
+        observeState()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_START -> begin()
+            ACTION_STOP -> shutdown()
+            ACTION_TOGGLE_MUTE -> IntercomStateHolder.setMuted(!IntercomStateHolder.state.value.muted)
+            else -> if (!foregroundStarted) stopSelf()
+        }
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        // Jaring pengaman jika sistem menghancurkan service tanpa lewat shutdown().
+        RadarHub.setSender(null)
+        if (!stopping) {
+            webrtc?.stop()
+            webrtc = null
+            nearby.stop()
+            engine.stop()
+            releaseWakeLock()
+            IntercomStateHolder.reset()
+        }
+        scope.cancel()
+        worker.shutdown()
+        super.onDestroy()
+    }
+
+    // ---------------------------------------------------------------- siklus hidup
+
+    private fun begin() {
+        // startForegroundService() mewajibkan startForeground() segera, jadi selalu dipanggil dulu.
+        if (!enterForeground()) {
+            IntercomStateHolder.setError(getString(R.string.intercom_error_foreground))
+            IntercomStateHolder.reset()
+            stopSelf()
+            return
+        }
+        if (stopping || IntercomStateHolder.state.value.status != IntercomStatus.OFF) return
+
+        acquireWakeLock()
+        IntercomStateHolder.update { copy(status = IntercomStatus.STARTING, error = null) }
+
+        scope.launch {
+            val internet = IntercomStateHolder.state.value.transport == IntercomTransport.INTERNET
+            // Mode Internet: WebRTC memegang mikrofon/speaker sendiri, jadi AudioEngine tidak dijalankan.
+            val ok = if (internet) true else withContext(workerDispatcher) { engine.start() }
+            if (stopping) return@launch
+            if (!ok) {
+                shutdown()
+                return@launch
+            }
+            when (IntercomStateHolder.state.value.transport) {
+                IntercomTransport.P2P -> {
+                    nearby.start()
+                    // Radar Rombongan (Mode Offline) memakai koneksi P2P yang sama untuk berbagi posisi
+                    RadarHub.setSender { fix -> nearby.broadcastLocation(fix) }
+                }
+                IntercomTransport.INTERNET -> {
+                    if (!startInternetVoice()) {
+                        shutdown()
+                        return@launch
+                    }
+                }
+            }
+            IntercomStateHolder.update { copy(status = IntercomStatus.ACTIVE) }
+        }
+    }
+
+    private fun shutdown() {
+        if (stopping) return
+        stopping = true
+        IntercomStateHolder.update { copy(status = IntercomStatus.STOPPING) }
+        RadarHub.setSender(null)
+        webrtc?.stop()
+        webrtc = null
+        nearby.stop() // putuskan semua koneksi P2P & hentikan radio
+
+        scope.launch {
+            withContext(workerDispatcher) { engine.stop() }
+            releaseWakeLock()
+            IntercomStateHolder.reset()
+            ServiceCompat.stopForeground(this@IntercomService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            foregroundStarted = false
+            stopSelf()
+        }
+    }
+
+    /**
+     * Mulai Interkom Internet: audio WebRTC peer-to-peer, signaling lewat Firebase Realtime Database.
+     * @return false (dengan pesan galat) jika URL Firebase belum diatur.
+     */
+    private fun startInternetVoice(): Boolean {
+        if (!RadarConfig.FIREBASE_DB_URL.trim().startsWith("https://")) {
+            IntercomStateHolder.setError(getString(R.string.intercom_firebase_missing))
+            return false
+        }
+        RiderProfile.init(this)
+        IntercomStateHolder.update { copy(signalingConnected = false) }
+
+        val manager = WebRtcIntercomManager(
+            context = this,
+            firebaseUrl = RadarConfig.FIREBASE_DB_URL,
+            room = RiderProfile.room.value,
+            selfId = RiderProfile.riderId,
+            selfName = RiderProfile.name.value,
+            listener = object : WebRtcIntercomManager.Listener {
+                // Dipanggil dari thread WebRTC; IntercomStateHolder aman lintas thread
+                override fun onSignalingChanged(connected: Boolean) {
+                    IntercomStateHolder.update { copy(signalingConnected = connected) }
+                }
+
+                override fun onPeersChanged(peers: List<Peer>) {
+                    IntercomStateHolder.update { copy(peers = peers) }
+                }
+
+                override fun onActivity(transmitting: Boolean, incoming: Boolean) {
+                    IntercomStateHolder.update { copy(transmitting = transmitting, incomingVoice = incoming) }
+                }
+
+                override fun onError(message: String) {
+                    IntercomStateHolder.setError(message)
+                    scope.launch { shutdown() }
+                }
+            }
+        )
+        manager.setMuted(IntercomStateHolder.state.value.muted)
+        manager.setBoostPercent(IntercomStateHolder.state.value.boostPercent)
+        webrtc = manager
+        // AEC/NS software WebRTC + penguat digital aktif selama mode Internet
+        IntercomStateHolder.update {
+            copy(effects = EffectStatus(echoCanceler = true, noiseSuppressor = true, loudnessEnhancer = true))
+        }
+        manager.start()
+        return true
+    }
+
+    private fun enterForeground(): Boolean {
+        if (foregroundStarted) return true
+        val micGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!micGranted) return false
+        return try {
+            ServiceCompat.startForeground(
+                this, NOTIFICATION_ID, buildNotification(),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+            )
+            foregroundStarted = true
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** Terapkan mute/boost dari state ke engine, dan perbarui notifikasi saat state berubah. */
+    private fun observeState() {
+        val state = IntercomStateHolder.state
+
+        scope.launch {
+            state.map { it.muted }.distinctUntilChanged().collect {
+                engine.muted = it
+                webrtc?.setMuted(it)
+            }
+        }
+        // setBoost() menunggu kunci engine (start/stop bisa memblokir), jadi jalankan di thread worker
+        scope.launch {
+            state.map { it.boostPercent }.distinctUntilChanged().collect {
+                webrtc?.setBoostPercent(it)
+                withContext(workerDispatcher) { engine.setBoostPercent(it) }
+            }
+        }
+        // Nilai AudioEngine hanya relevan di mode P2P; di mode Internet nilainya datang dari WebRtcIntercomManager
+        fun p2p() = IntercomStateHolder.state.value.transport == IntercomTransport.P2P
+        scope.launch { engine.incomingVoice.collect { v -> if (p2p()) IntercomStateHolder.update { copy(incomingVoice = v) } } }
+        scope.launch { engine.isTransmitting.collect { t -> if (p2p()) IntercomStateHolder.update { copy(transmitting = t) } } }
+        scope.launch { engine.effects.collect { e -> if (p2p()) IntercomStateHolder.update { copy(effects = e) } } }
+        scope.launch {
+            state.map { listOf(it.status, it.peers.size, it.muted, it.signalingConnected) }.distinctUntilChanged().collect {
+                if (foregroundStarted && !stopping) {
+                    getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
+                }
+            }
+        }
+    }
+
+    private fun acquireWakeLock() {
+        if (wakeLock?.isHeld == true) return
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MyTuring:Intercom").apply {
+            setReferenceCounted(false)
+            acquire(MAX_WAKELOCK_MS)
+        }
+    }
+
+    private fun releaseWakeLock() {
+        wakeLock?.takeIf { it.isHeld }?.release()
+        wakeLock = null
+    }
+
+    // ---------------------------------------------------------------- notifikasi
+
+    private fun createChannel() {
+        val channel = NotificationChannel(
+            CHANNEL_ID, getString(R.string.intercom_channel_name), NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = getString(R.string.intercom_channel_desc)
+            setShowBadge(false)
+        }
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    }
+
+    private fun buildNotification(): android.app.Notification {
+        val s = IntercomStateHolder.state.value
+        val text = buildString {
+            append(
+                when {
+                    s.status == IntercomStatus.STARTING -> getString(R.string.intercom_notif_starting)
+                    s.transport == IntercomTransport.INTERNET && !s.signalingConnected ->
+                        getString(R.string.intercom_notif_net_connecting)
+                    s.peers.isEmpty() -> getString(R.string.intercom_notif_searching)
+                    else -> getString(R.string.intercom_notif_connected, s.peers.size)
+                }
+            )
+            if (s.muted) append(getString(R.string.intercom_notif_muted_suffix))
+        }
+
+        val openApp = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val muteAction = actionIntent(ACTION_TOGGLE_MUTE, 1)
+        val stopAction = actionIntent(ACTION_STOP, 2)
+
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_intercom)
+            .setContentTitle(getString(R.string.intercom_notif_title))
+            .setContentText(text)
+            .setContentIntent(openApp)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .addAction(
+                0,
+                getString(if (s.muted) R.string.intercom_notif_unmute else R.string.intercom_notif_mute),
+                muteAction
+            )
+            .addAction(0, getString(R.string.intercom_notif_stop), stopAction)
+            .build()
+    }
+
+    private fun actionIntent(action: String, requestCode: Int): PendingIntent =
+        PendingIntent.getService(
+            this, requestCode,
+            Intent(this, IntercomService::class.java).setAction(action),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+    // ---------------------------------------------------------------- API luar
+
+    companion object {
+        private const val ACTION_START = "com.turing.rider.action.INTERCOM_START"
+        private const val ACTION_STOP = "com.turing.rider.action.INTERCOM_STOP"
+        private const val ACTION_TOGGLE_MUTE = "com.turing.rider.action.INTERCOM_TOGGLE_MUTE"
+
+        private const val CHANNEL_ID = "turing_intercom"
+        private const val NOTIFICATION_ID = 1001
+        private const val MAX_WAKELOCK_MS = 12 * 60 * 60 * 1000L
+
+        /** Panggil dari UI saat aplikasi di latar depan, setelah izin lengkap. */
+        fun start(context: Context) {
+            ContextCompat.startForegroundService(
+                context, Intent(context, IntercomService::class.java).setAction(ACTION_START)
+            )
+        }
+
+        /** Hentikan interkom: tutup audio, putuskan P2P, lepas wake lock. */
+        fun stop(context: Context) {
+            if (IntercomStateHolder.state.value.status == IntercomStatus.OFF) return
+            context.startService(Intent(context, IntercomService::class.java).setAction(ACTION_STOP))
+        }
+    }
+}
