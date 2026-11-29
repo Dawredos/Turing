@@ -1,11 +1,12 @@
 workflows:
 
   # ---------------------------------------------------------------
-  # APK debug: untuk uji coba di HP (tanpa keystore, langsung jalan)
+  # APK DEBUG: untuk uji coba di HP (tanpa keystore, langsung jalan)
+  # Jalan otomatis tiap push ke branch main.
   # ---------------------------------------------------------------
   turing-debug:
     name: Turing - APK Debug
-    instance_type: linux_x2
+    instance_type: mac_mini_m2
     max_build_duration: 30
     environment:
       java: 17
@@ -24,34 +25,30 @@ workflows:
     scripts:
       - name: Atur lokasi Android SDK
         script: echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/local.properties"
-      - name: Buat Gradle wrapper (proyek belum punya gradlew)
-        script: |
-          if [ ! -f "$CM_BUILD_DIR/gradlew" ]; then
-            gradle wrapper --gradle-version 8.9 --distribution-type bin
-          fi
-          chmod +x "$CM_BUILD_DIR/gradlew"
+      - name: Beri izin eksekusi gradlew
+        script: chmod +x "$CM_BUILD_DIR/gradlew"
       - name: Build APK debug
         script: ./gradlew assembleDebug --no-daemon --stacktrace
     artifacts:
-      - app/build/outputs/**/*.apk
+      - app/build/outputs/apk/debug/*.apk
     publishing:
       email:
         recipients:
-          - GANTI_DENGAN_EMAIL_ANDA@example.com
+          - dtechhub.official@gmail.com
         notify:
           success: true
           failure: true
 
   # ---------------------------------------------------------------
-  # AAB/APK release: ditandatangani keystore (untuk Play Store)
+  # RELEASE (AAB + APK) ditandatangani keystore.
+  # Dijalankan manual dari Codemagic (tanpa trigger otomatis).
   #
-  # Siapkan di Codemagic > Teams > Code signing identities > Android keystores,
-  # beri nama referensi "turing_keystore", lalu pakai group variabel kosong
-  # jika tidak ada variabel tambahan.
+  # Siapkan dulu di Codemagic > Teams > Code signing identities >
+  # Android keystores, lalu beri nama referensi: turing_keystore
   # ---------------------------------------------------------------
   turing-release:
     name: Turing - Release (AAB + APK)
-    instance_type: linux_x2
+    instance_type: mac_mini_m2
     max_build_duration: 40
     environment:
       java: 17
@@ -66,35 +63,34 @@ workflows:
     scripts:
       - name: Atur lokasi Android SDK
         script: echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/local.properties"
-      - name: Buat Gradle wrapper (proyek belum punya gradlew)
+      - name: Beri izin eksekusi gradlew
+        script: chmod +x "$CM_BUILD_DIR/gradlew"
+      - name: Siapkan proguard-rules.pro (dibutuhkan release, minify aktif)
         script: |
-          if [ ! -f "$CM_BUILD_DIR/gradlew" ]; then
-            gradle wrapper --gradle-version 8.9 --distribution-type bin
+          if [ ! -f app/proguard-rules.pro ]; then
+            printf '%s\n' \
+              '-keep class org.webrtc.** { *; }' \
+              '-dontwarn org.webrtc.**' \
+              '-keep class org.osmdroid.** { *; }' \
+              '-dontwarn org.osmdroid.**' \
+              > app/proguard-rules.pro
           fi
-          chmod +x "$CM_BUILD_DIR/gradlew"
-      - name: Isi signing config dari Codemagic
-        script: |
-          cat >> "$CM_BUILD_DIR/local.properties" <<EOF
-          storeFile=$CM_KEYSTORE_PATH
-          storePassword=$CM_KEYSTORE_PASSWORD
-          keyAlias=$CM_KEY_ALIAS
-          keyPassword=$CM_KEY_PASSWORD
-          EOF
       - name: Build AAB dan APK release
         script: |
           ./gradlew bundleRelease assembleRelease --no-daemon --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" \
             -Pandroid.injected.signing.store.file="$CM_KEYSTORE_PATH" \
             -Pandroid.injected.signing.store.password="$CM_KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$CM_KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$CM_KEY_PASSWORD"
     artifacts:
-      - app/build/outputs/**/*.aab
-      - app/build/outputs/**/*.apk
-      - app/build/outputs/**/mapping.txt
+      - app/build/outputs/bundle/release/*.aab
+      - app/build/outputs/apk/release/*.apk
+      - app/build/outputs/mapping/release/mapping.txt
     publishing:
       email:
         recipients:
-          - GANTI_DENGAN_EMAIL_ANDA@example.com
+          - dtechhub.official@gmail.com
         notify:
           success: true
           failure: true
