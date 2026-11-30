@@ -21,7 +21,7 @@
     <string name="trip_distance_label">Jarak perjalanan</string>
     <string name="trip_distance_zero">0,0 km</string>
     <string name="gps_tracking">Pelacakan GPS</string>
-    <string name="gps_status_on">Aktif: merekam kecepatan & perjalanan</string>
+    <string name="gps_status_on">Aktif: merekam kecepatan dan perjalanan</string>
     <string name="gps_status_off">Nonaktif: hemat baterai</string>
 
     <!-- Garasi -->
