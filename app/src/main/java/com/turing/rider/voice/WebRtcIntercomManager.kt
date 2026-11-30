@@ -29,7 +29,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
-/** Pengaturan WebRTC Interkom Internet. Tanpa server sendiri: STUN publik Google + signaling Firebase. */
 object WebRtcConfig {
     val STUN_URLS = listOf(
         "stun:stun.l.google.com:19302",
@@ -136,7 +135,6 @@ class WebRtcIntercomManager(
     @Volatile private var boostPercent = BoostScale.DEFAULT_PERCENT
 
     fun start() = post { doStart() }
-
     fun stop() = post { doStop() }
 
     fun setMuted(value: Boolean) {
@@ -180,16 +178,12 @@ class WebRtcIntercomManager(
                 )
                 .setAudioRecordErrorCallback(object : JavaAudioDeviceModule.AudioRecordErrorCallback {
                     override fun onWebRtcAudioRecordInitError(errorMessage: String?) = fail("Mikrofon: $errorMessage")
-                    override fun onWebRtcAudioRecordStartError(
-                        errorCode: JavaAudioDeviceModule.AudioRecordStartErrorCode?, errorMessage: String?
-                    ) = fail("Mikrofon: $errorMessage")
+                    override fun onWebRtcAudioRecordStartError(errorCode: JavaAudioDeviceModule.AudioRecordStartErrorCode?, errorMessage: String?) = fail("Mikrofon: $errorMessage")
                     override fun onWebRtcAudioRecordError(errorMessage: String?) = fail("Mikrofon: $errorMessage")
                 })
                 .setAudioTrackErrorCallback(object : JavaAudioDeviceModule.AudioTrackErrorCallback {
                     override fun onWebRtcAudioTrackInitError(errorMessage: String?) = fail("Speaker: $errorMessage")
-                    override fun onWebRtcAudioTrackStartError(
-                        errorCode: JavaAudioDeviceModule.AudioTrackStartErrorCode?, errorMessage: String?
-                    ) = fail("Speaker: $errorMessage")
+                    override fun onWebRtcAudioTrackStartError(errorCode: JavaAudioDeviceModule.AudioTrackStartErrorCode?, errorMessage: String?) = fail("Speaker: $errorMessage")
                     override fun onWebRtcAudioTrackError(errorMessage: String?) = fail("Speaker: $errorMessage")
                 })
                 .createAudioDeviceModule()
@@ -219,15 +213,9 @@ class WebRtcIntercomManager(
         signaling.announce(selfName, session)
         signaling.start()
 
-        exec.scheduleWithFixedDelay(
-            { guarded { heartbeat() } }, WebRtcConfig.HEARTBEAT_MS, WebRtcConfig.HEARTBEAT_MS, TimeUnit.MILLISECONDS
-        )
-        exec.scheduleWithFixedDelay(
-            { guarded { maintenance() } }, WebRtcConfig.MAINTENANCE_MS, WebRtcConfig.MAINTENANCE_MS, TimeUnit.MILLISECONDS
-        )
-        exec.scheduleWithFixedDelay(
-            { guarded { pollStats() } }, WebRtcConfig.STATS_MS, WebRtcConfig.STATS_MS, TimeUnit.MILLISECONDS
-        )
+        exec.scheduleWithFixedDelay({ guarded { heartbeat() } }, WebRtcConfig.HEARTBEAT_MS, WebRtcConfig.HEARTBEAT_MS, TimeUnit.MILLISECONDS)
+        exec.scheduleWithFixedDelay({ guarded { maintenance() } }, WebRtcConfig.MAINTENANCE_MS, WebRtcConfig.MAINTENANCE_MS, TimeUnit.MILLISECONDS)
+        exec.scheduleWithFixedDelay({ guarded { pollStats() } }, WebRtcConfig.STATS_MS, WebRtcConfig.STATS_MS, TimeUnit.MILLISECONDS)
     }
 
     private fun doStop() {
@@ -256,15 +244,12 @@ class WebRtcIntercomManager(
         listener.onError(message)
     }
 
-    private fun heartbeat() {
-        signaling.announce(selfName, session)
-    }
+    private fun heartbeat() { signaling.announce(selfName, session) }
 
     private fun onClockReady(offset: Long) {
         clockOffset = offset
         if (clockReady) return
         clockReady = true
-        Log.i(TAG, "[$room] jam server siap, selisih=${offset}ms")
         val pendingMessages = ArrayList(deferred)
         deferred.clear()
         pendingMessages.forEach { (key, msg) -> handleMessage(key, msg) }
@@ -272,15 +257,10 @@ class WebRtcIntercomManager(
     }
 
     private fun serverNow() = System.currentTimeMillis() + clockOffset
-
     private fun isFresh(p: PeerInfo) = serverNow() - p.ts <= WebRtcConfig.PRESENCE_TTL_MS
 
-    override fun onStateChanged(state: FirebaseSignaling.State, detail: String) {
-        Log.i(TAG, "[$room] signaling $state: $detail")
-    }
-
+    override fun onStateChanged(state: FirebaseSignaling.State, detail: String) {}
     override fun onFatal(message: String) = post { fail(message); doStop() }
-
     override fun onServerOffset(offsetMs: Long) = post { onClockReady(offsetMs) }
 
     override fun onConnectionChanged(connected: Boolean) = post {
@@ -315,7 +295,6 @@ class WebRtcIntercomManager(
     private fun reconcile() {
         if (!clockReady || stopped) return
         val fresh = presence.values.filter(::isFresh).associateBy { it.id }
-
         links.keys.toList().filter { it !in fresh }.forEach { closeLink(it) }
 
         for (p in fresh.values) {
@@ -329,23 +308,15 @@ class WebRtcIntercomManager(
     }
 
     private fun maintenance() {
-        if (!clockReady) {
-            if (signalingUp && SystemClock.elapsedRealtime() - signalingUpSince > CLOCK_FALLBACK_MS) {
-                Log.w(TAG, "[$room] jam server belum tersedia, memakai jam ponsel (selisih 0)")
-                onClockReady(0L)
-            }
-            return
-        }
+        if (!clockReady) return
         presence.entries.removeAll { !isFresh(it.value) }
         val now = SystemClock.elapsedRealtime()
         for (link in links.values.toList()) {
             val st = link.state
             val dead = st == PeerConnection.PeerConnectionState.FAILED ||
                 st == PeerConnection.PeerConnectionState.CLOSED ||
-                (st == PeerConnection.PeerConnectionState.DISCONNECTED &&
-                    now - link.disconnectedAt > WebRtcConfig.DISCONNECT_GRACE_MS) ||
-                (st != PeerConnection.PeerConnectionState.CONNECTED &&
-                    now - link.createdAt > WebRtcConfig.CONNECT_TIMEOUT_MS)
+                (st == PeerConnection.PeerConnectionState.DISCONNECTED && now - link.disconnectedAt > WebRtcConfig.DISCONNECT_GRACE_MS) ||
+                (st != PeerConnection.PeerConnectionState.CONNECTED && now - link.createdAt > WebRtcConfig.CONNECT_TIMEOUT_MS)
             if (dead) {
                 if (!link.everConnected) linkFailures++
                 closeLink(link.peerId)
@@ -362,15 +333,13 @@ class WebRtcIntercomManager(
         val audioUp = links.values.any { it.state == PeerConnection.PeerConnectionState.CONNECTED }
         val status = when {
             audioUp -> NetStatus.CONNECTED
-            !signalingUp ->
-                if (now - signalingDownSince > WebRtcConfig.SIGNALING_FAIL_MS) NetStatus.FAILED else NetStatus.CONNECTING
+            !signalingUp -> if (now - signalingDownSince > WebRtcConfig.SIGNALING_FAIL_MS) NetStatus.FAILED else NetStatus.CONNECTING
             linkFailures >= WebRtcConfig.MAX_LINK_FAILURES -> NetStatus.FAILED
             links.isNotEmpty() -> NetStatus.CONNECTING
             presence.values.any(::isFresh) && clockReady -> NetStatus.CONNECTING
             else -> NetStatus.CONNECTED
         }
         if (status != lastStatus) {
-            Log.i(TAG, "[$room] status $lastStatus -> $status (links=${links.size}, hadir=${presence.size})")
             lastStatus = status
             listener.onNetStatus(status)
         }
@@ -391,9 +360,7 @@ class WebRtcIntercomManager(
     private fun setJitterDelay(link: Link, seconds: Double) {
         val receiver = link.receiver ?: return
         try {
-            val m = receiver.javaClass.methods.firstOrNull {
-                it.name == "setJitterBufferMinimumDelay" && it.parameterTypes.size == 1
-            } ?: return
+            val m = receiver.javaClass.methods.firstOrNull { it.name == "setJitterBufferMinimumDelay" && it.parameterTypes.size == 1 } ?: return
             val arg: Any = if (m.parameterTypes[0] == java.lang.Double.TYPE) seconds else java.lang.Double.valueOf(seconds)
             m.invoke(receiver, arg)
         } catch (_: Throwable) { }
@@ -422,10 +389,6 @@ class WebRtcIntercomManager(
     private fun buildRtcConfig(): PeerConnection.RTCConfiguration {
         val servers = ArrayList<PeerConnection.IceServer>()
         WebRtcConfig.STUN_URLS.forEach { servers += PeerConnection.IceServer.builder(it).createIceServer() }
-        WebRtcConfig.TURN_SERVERS.forEach {
-            servers += PeerConnection.IceServer.builder(it.url)
-                .setUsername(it.username).setPassword(it.credential).createIceServer()
-        }
         return PeerConnection.RTCConfiguration(servers).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
             iceCandidatePoolSize = 2
@@ -445,22 +408,12 @@ class WebRtcIntercomManager(
 
         val holder = arrayOfNulls<Link>(1)
         val observer = object : PcObserverAdapter() {
-            override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
-                Log.i(TAG, "[$room] ICE $peerId: $state")
-            }
-
-            override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {
-                Log.d(TAG, "[$room] ICE gathering $peerId: $state")
-            }
-
             override fun onIceCandidate(candidate: IceCandidate?) {
                 val c = candidate ?: return
                 post {
                     val l = holder[0] ?: return@post
                     if (l.closed || links[peerId] !== l) return@post
-                    sendSignal(peerId, "ice") {
-                        put("d", c.sdp); put("m", c.sdpMid ?: ""); put("i", c.sdpMLineIndex)
-                    }
+                    sendSignal(peerId, "ice") { put("d", c.sdp); put("m", c.sdpMid ?: ""); put("i", c.sdpMLineIndex) }
                 }
             }
 
@@ -472,19 +425,13 @@ class WebRtcIntercomManager(
                     l.state = s
                     when (s) {
                         PeerConnection.PeerConnectionState.CONNECTED -> {
-                            l.disconnectedAt = 0L
-                            l.everConnected = true
-                            linkFailures = 0
-                            applyGain(l)
-                            applyAudioMode(l)
-                            notifyPeers()
+                            l.disconnectedAt = 0L; l.everConnected = true; linkFailures = 0
+                            applyGain(l); applyAudioMode(l); notifyPeers()
                         }
                         PeerConnection.PeerConnectionState.DISCONNECTED -> {
-                            l.disconnectedAt = SystemClock.elapsedRealtime()
-                            notifyPeers()
+                            l.disconnectedAt = SystemClock.elapsedRealtime(); notifyPeers()
                         }
-                        PeerConnection.PeerConnectionState.FAILED,
-                        PeerConnection.PeerConnectionState.CLOSED -> notifyPeers()
+                        PeerConnection.PeerConnectionState.FAILED, PeerConnection.PeerConnectionState.CLOSED -> notifyPeers()
                         else -> Unit
                     }
                 }
@@ -495,11 +442,8 @@ class WebRtcIntercomManager(
                 post {
                     val l = holder[0] ?: return@post
                     if (l.closed) return@post
-                    l.remoteTrack = remote
-                    l.receiver = transceiver?.receiver
-                    remote.setEnabled(true)
-                    applyGain(l)
-                    setJitterDelay(l, jitterTarget)
+                    l.remoteTrack = remote; l.receiver = transceiver?.receiver
+                    remote.setEnabled(true); applyGain(l); setJitterDelay(l, jitterTarget)
                 }
             }
         }
@@ -532,11 +476,9 @@ class WebRtcIntercomManager(
                         override fun onSetSuccess() = post {
                             if (!link.closed) sendSignal(p.id, "offer") { put("d", tuned.description) }
                         }
-                        override fun onSetFailure(error: String?) = post { closeLink(p.id) }
                     }, tuned)
                 }
             }
-            override fun onCreateFailure(error: String?) = post { closeLink(p.id) }
         }, MediaConstraints())
     }
 
@@ -552,7 +494,6 @@ class WebRtcIntercomManager(
         val from = msg.optString("f")
         val remoteSession = msg.optString("ss")
         if (from.isEmpty() || from == selfId || stopped) return
-        presence[from]?.let { if (it.session.isNotEmpty() && it.session != remoteSession) return }
 
         when (msg.optString("ty")) {
             "offer" -> handleOffer(from, remoteSession, msg.optString("d"))
@@ -580,28 +521,23 @@ class WebRtcIntercomManager(
                                 override fun onSetSuccess() = post {
                                     if (!link.closed) sendSignal(from, "answer") { put("d", tuned.description) }
                                 }
-                                override fun onSetFailure(error: String?) = post { closeLink(from) }
                             }, tuned)
                         }
                     }
-                    override fun onCreateFailure(error: String?) = post { closeLink(from) }
                 }, MediaConstraints())
             }
-            override fun onSetFailure(error: String?) = post { closeLink(from) }
         }, SessionDescription(SessionDescription.Type.OFFER, sdp))
     }
 
     private fun handleAnswer(from: String, remoteSession: String, sdp: String) {
         val link = links[from] ?: return
         if (link.remoteSession != remoteSession || sdp.isEmpty()) return
-        if (link.pc.signalingState() != PeerConnection.SignalingState.HAVE_LOCAL_OFFER) return
         link.pc.setRemoteDescription(object : SdpAdapter() {
             override fun onSetSuccess() = post {
                 if (link.closed) return@post
                 link.remoteReady = true
                 flushIce(link)
             }
-            override fun onSetFailure(error: String?) = post { closeLink(from) }
         }, SessionDescription(SessionDescription.Type.ANSWER, sdp))
     }
 
@@ -644,19 +580,15 @@ class WebRtcIntercomManager(
         val connected = links.values.filter { it.state == PeerConnection.PeerConnectionState.CONNECTED }
         if (connected.isEmpty()) {
             if (lastTx || lastIn) {
-                lastTx = false
-                lastIn = false
+                lastTx = false; lastIn = false
                 listener.onActivity(false, false)
             }
             return
         }
-
         val transmitting = localTrack != null && !muted && localTrack!!.enabled()
         val incoming = connected.any { l -> l.remoteTrack?.enabled() == true }
-
         if (transmitting != lastTx || incoming != lastIn) {
-            lastTx = transmitting
-            lastIn = incoming
+            lastTx = transmitting; lastIn = incoming
             listener.onActivity(transmitting, incoming)
         }
     }
@@ -676,8 +608,7 @@ class WebRtcIntercomManager(
                 var fmtpIndex = -1
                 for (i in lines.indices) {
                     if (lines[i].startsWith("a=fmtp:$opusPayload")) {
-                        fmtpIndex = i
-                        break
+                        fmtpIndex = i; break
                     }
                 }
                 val bitrate = audioMode.sendBitrateBps
