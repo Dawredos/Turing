@@ -337,6 +337,8 @@
     <string name="chat_send">Kirim</string>
     <string name="chat_status_pending">Mengirim…</string>
     <string name="chat_status_sent">Terkirim</string>
+    <string name="chat_status_failed">Gagal • ketuk untuk kirim ulang</string>
+    <string name="chat_send_failed">Pesan gagal terkirim. Ketuk pesan untuk mencoba lagi.</string>
     <string name="chat_channel_name">Pesan Rider</string>
     <string name="chat_channel_desc">Pesan masuk dari teman rider</string>
     <string name="chat_reply">Balas</string>

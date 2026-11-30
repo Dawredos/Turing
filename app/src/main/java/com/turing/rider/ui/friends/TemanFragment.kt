@@ -12,6 +12,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.turing.rider.databinding.FragmentTemanBinding
 import com.turing.rider.service.IntercomStateHolder
+import com.turing.rider.service.IntercomTransport
 import com.turing.rider.social.ChatRepository
 import com.turing.rider.social.FriendRepository
 import com.turing.rider.social.FriendStatus
@@ -42,8 +43,17 @@ class TemanFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 combine(FriendRepository.friends, liveRiderIds(), ChatRepository.unreadCounts, ticker) { friends, live, unread, now ->
+                    // Terhubung langsung lewat Nearby = P2P; lewat WebRTC/Firebase presence = Internet
+                    val source = if (IntercomStateHolder.state.value.transport == IntercomTransport.P2P) {
+                        FriendStatus.sourceP2p(ctx)
+                    } else {
+                        FriendStatus.sourceInternet(ctx)
+                    }
                     friends.map { f ->
-                        val st = FriendStatus.of(ctx, f, f.riderId in live, now)
+                        val st = FriendStatus.of(
+                            ctx, f, f.riderId in live, now,
+                            if (f.riderId in live) source else FriendStatus.sourceInternet(ctx)
+                        )
                         FriendRow(f, st.text, st.online, unread[f.riderId] ?: 0)
                     }
                 }.collect { rows ->

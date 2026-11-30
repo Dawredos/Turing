@@ -6,6 +6,7 @@ import com.turing.rider.data.TuringDatabase
 import com.turing.rider.radar.InternetRadarClient
 import com.turing.rider.radar.RadarConfig
 import com.turing.rider.radar.RiderProfile
+import android.util.Log
 import com.turing.rider.service.IntercomStateHolder
 import com.turing.rider.service.IntercomStatus
 import kotlinx.coroutines.CancellationException
@@ -31,10 +32,12 @@ data class IncomingChat(val friendId: String, val callsign: String, val text: St
  * Tidak ada lagi chat lewat WebRTC DataChannel. Presence/detak tetap lewat REST ([InternetRadarClient]).
  */
 object ChatRepository {
+    private const val TAG = "ChatRepository"
     const val MAX_LEN = 500
     private const val IDLE_MS = 10_000L
     private const val BEAT_EVERY = 4      // x12 dtk ~ detak presence 48 dtk
     private const val PRESENCE_EVERY = 3  // x12 dtk ~ ambil presence teman 36 dtk
+    private const val MAX_ROOMS = 50
 
     private lateinit var db: TuringDatabase
     private val dao get() = db.chatDao()
@@ -45,6 +48,10 @@ object ChatRepository {
 
     private val _incoming = MutableSharedFlow<IncomingChat>(extraBufferCapacity = 16)
     val incoming: SharedFlow<IncomingChat> = _incoming.asSharedFlow()
+
+    private val _sendFailed = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    /** Emit friendId saat penulisan ke Firebase ditolak (mis. Rules/izin); UI menampilkan pesan + tombol kirim ulang. */
+    val sendFailed: SharedFlow<String> = _sendFailed.asSharedFlow()
 
     /** Friend yang chat-nya sedang terbuka (tidak perlu banner/notifikasi). */
     @Volatile
@@ -69,13 +76,26 @@ object ChatRepository {
         val text = raw.trim().take(MAX_LEN)
         if (text.isEmpty()) { onDone(); return }
         scope.launch {
+            // id = kunci push() Firebase: kirim ulang menulis ke node yang sama (idempoten)
+            val id = FirebaseChat.newMessageKey(RiderProfile.riderId, friendId)
+                ?: UUID.randomUUID().toString().replace("-", "")
             val m = ChatMessageEntity(
-                UUID.randomUUID().toString().replace("-", ""), friendId, text, true,
+                id, friendId, text, true,
                 System.currentTimeMillis(), ChatMessageEntity.STATUS_PENDING, true
             )
             dao.insert(m)
             deliver(m)
             onDone()
+        }
+    }
+
+    /** Ketuk pesan "Gagal": kembalikan ke "Mengirim…" lalu tulis ulang ke Firebase. */
+    fun retry(messageId: String) {
+        scope.launch {
+            val m = dao.get(messageId) ?: return@launch
+            if (!m.outgoing || m.status == ChatMessageEntity.STATUS_SENT) return@launch
+            dao.setStatus(m.id, ChatMessageEntity.STATUS_PENDING)
+            deliver(m)
         }
     }
 
@@ -90,8 +110,17 @@ object ChatRepository {
             dao.setStatus(m.id, ChatMessageEntity.STATUS_SENT)
             return
         }
-        FirebaseChat.send(m.friendId, pkt) { ok ->
-            if (ok) scope.launch { dao.setStatus(m.id, ChatMessageEntity.STATUS_SENT) }
+        // Callback datang SETELAH server mengonfirmasi (SDK mengantrekan saat offline)
+        FirebaseChat.send(m.friendId, pkt) { error ->
+            scope.launch {
+                if (error == null) {
+                    dao.setStatus(m.id, ChatMessageEntity.STATUS_SENT) // "Mengirim…" -> "Terkirim"
+                } else {
+                    Log.w(TAG, "Pesan ${m.id} gagal: $error")
+                    dao.setStatus(m.id, ChatMessageEntity.STATUS_FAILED) // UI menawarkan kirim ulang
+                    _sendFailed.emit(m.friendId)
+                }
+            }
         }
     }
 
@@ -100,24 +129,30 @@ object ChatRepository {
         scope.launch { dao.pending().forEach { deliver(it) } }
     }
 
-    private fun onFirebasePacket(p: ChatPacket, ack: () -> Unit) {
+    private fun onFirebasePacket(p: ChatPacket) {
         scope.launch {
             try {
-                onIncoming(p)
-                ack() // hapus dari kotak masuk hanya setelah tersimpan lokal
+                onIncoming(p) // duplikat (id = kunci push) diabaikan oleh Room
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                // tetap di kotak masuk: dicoba lagi saat listener dipasang berikutnya
+            } catch (e: Exception) {
+                Log.w(TAG, "Gagal menyimpan pesan masuk ${p.id}", e)
             }
         }
     }
 
     /** Pasang/lepas listener realtime sesuai kebutuhan (aplikasi tampil atau interkom aktif). */
-    private fun setListening(on: Boolean) {
+    private suspend fun setListening(on: Boolean) {
         if (on) {
-            // listen() idempoten: dipanggil tiap siklus agar listener terpasang lagi jika sempat dibatalkan server
-            FirebaseChat.listen(RiderProfile.riderId, { p, ack -> onFirebasePacket(p, ack) }, { redeliverPending() })
+            // listen() idempoten: dipanggil tiap siklus untuk ruang teman baru / memasang ulang listener yang dibatalkan
+            val friendIds = db.friendDao().ids().take(MAX_ROOMS)
+            FirebaseChat.listen(
+                me = RiderProfile.riderId,
+                friendIds = friendIds,
+                onPacket = ::onFirebasePacket,
+                onDiscovered = { id, name -> FriendRepository.onPaired(id, name.ifBlank { "Rider" }) },
+                onOnline = { redeliverPending() }
+            )
             if (!listening) redeliverPending()
         } else if (listening) {
             FirebaseChat.stopListening()
@@ -132,8 +167,9 @@ object ChatRepository {
     private suspend fun onIncoming(p: ChatPacket) {
         if (p.from == RiderProfile.riderId) return
         val now = System.currentTimeMillis()
+        val sentAt = if (p.ts > 0) p.ts else now // ServerValue.TIMESTAMP dari Firebase
         val row = ChatMessageEntity(
-            p.id, p.from, p.text.take(MAX_LEN), false, now,
+            p.id, p.from, p.text.take(MAX_LEN), false, sentAt,
             ChatMessageEntity.STATUS_RECEIVED, isRead = activeChatId == p.from
         )
         if (dao.insert(row) == -1L) return // duplikat

@@ -35,6 +35,7 @@ data class ChatMessageEntity(
         const val STATUS_PENDING = 0
         const val STATUS_SENT = 1
         const val STATUS_RECEIVED = 2
+        const val STATUS_FAILED = 3
     }
 }
 
@@ -84,6 +85,9 @@ interface ChatDao {
 
     @Query("SELECT * FROM chat_messages WHERE outgoing = 1 AND status = 0 ORDER BY timestamp ASC")
     suspend fun pending(): List<ChatMessageEntity>
+
+    @Query("SELECT * FROM chat_messages WHERE id = :id")
+    suspend fun get(id: String): ChatMessageEntity?
 
     @Query("UPDATE chat_messages SET is_read = 1 WHERE friend_id = :f AND is_read = 0")
     suspend fun markRead(f: String)

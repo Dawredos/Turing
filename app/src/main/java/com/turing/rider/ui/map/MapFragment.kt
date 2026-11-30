@@ -59,10 +59,14 @@ import com.turing.rider.service.IntercomTransport
 import com.turing.rider.ui.common.RoomCodeDialog
 import com.turing.rider.util.IdFormat
 import com.turing.rider.util.PermissionHelper
+import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.osmdroid.events.MapEventsReceiver
+import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
@@ -163,6 +167,7 @@ class MapFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         RiderProfile.init(requireContext())
         setupMap()
+        warmUpMapInBackground()
         setupPanels()
         setupSearch()
         setupRadar()
@@ -201,9 +206,22 @@ class MapFragment : Fragment() {
 
     private fun setupMap() {
         val ctx = requireContext()
+        // Konfigurasi cache osmdroid sudah diatur di TuringApp; pastikan UA + path cache tetap valid
+        // (mis. proses dibuat ulang) sebelum MapView meminta tile pertama.
+        Configuration.getInstance().apply {
+            if (userAgentValue.isNullOrBlank()) userAgentValue = ctx.packageName
+            if (osmdroidTileCache == null || !osmdroidTileCache.exists()) {
+                osmdroidTileCache = File(ctx.filesDir, "osmdroid/tiles")
+            }
+        }
         with(binding.mapView) {
             setTileSource(TileSourceFactory.MAPNIK)
+            setUseDataConnection(true) // unduh tile bila tidak ada di cache; cache disk dipakai lebih dulu
             setMultiTouchControls(true)
+            isHorizontalMapRepetitionEnabled = false // tanpa pengulangan dunia: lebih sedikit tile diminta
+            isVerticalMapRepetitionEnabled = false
+            minZoomLevel = 3.0
+            maxZoomLevel = 19.0
             isTilesScaledToDpi = true // teks peta lebih besar, terbaca di luar ruangan
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
             controller.setZoom(5.0)
@@ -262,20 +280,37 @@ class MapFragment : Fragment() {
         binding.mapView.overlays.add(CopyrightOverlay(ctx).apply { setAlignBottom(false) })
     }
 
+    /**
+     * Pekerjaan persiapan peta yang tidak perlu main thread: folder cache tile + bitmap panah rider.
+     * MapView sudah tampil dan mulai mengunduh tile sementara ini berjalan di Dispatchers.Default/IO.
+     */
+    private fun warmUpMapInBackground() {
+        val appCtx = requireContext().applicationContext
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Default) {
+            runCatching { Configuration.getInstance().osmdroidTileCache?.mkdirs() }
+            val bmp = runCatching {
+                val d = ContextCompat.getDrawable(appCtx, R.drawable.ic_rider_arrow) ?: return@runCatching null
+                Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).also {
+                    d.setBounds(0, 0, 96, 96)
+                    d.draw(Canvas(it))
+                }
+            }.getOrNull()
+            if (bmp != null) withContext(Dispatchers.Main) { if (arrowBase == null) arrowBase = bmp }
+        }
+    }
+
     // ---------------------------------------------------------------- panel yang bisa diciutkan
 
     private fun setupPanels() {
         // Dok bawah (BottomSheet): tinggi ciut = kecepatan + jarak trip
         sheetBehavior = BottomSheetBehavior.from(binding.bottomSheet)
         sheetBehavior.addBottomSheetCallback(object : BottomSheetBehavior.BottomSheetCallback() {
-            override fun onStateChanged(bottomSheet: View, newState: Int) = updateAboveSheet()
+            override fun onStateChanged(bottomSheet: View, newState: Int) = Unit
 
             override fun onSlide(bottomSheet: View, slideOffset: Float) {
                 _binding?.ivChevron?.rotation = 180f * slideOffset.coerceIn(0f, 1f)
-                updateAboveSheet()
             }
         })
-        binding.bottomSheet.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateAboveSheet() }
         binding.layoutSheetHeader.setOnClickListener {
             sheetBehavior.state = if (sheetBehavior.state == BottomSheetBehavior.STATE_EXPANDED) {
                 BottomSheetBehavior.STATE_COLLAPSED
@@ -303,24 +338,12 @@ class MapFragment : Fragment() {
         }
     }
 
-    /**
-     * Naikkan kartu mengambang (navigasi, detail teman, konfirmasi pin) agar tepat di atas dok bawah.
-     * Hanya [aboveSheet] yang bergerak. Bilah atas ([topBar]: Cari, SOS, Sembunyikan, Lokasiku)
-     * di-anchor ke top parent dan TIDAK PERNAH disentuh oleh callback BottomSheet.
+    /*
+     * Kartu mengambang (navigasi, detail teman, konfirmasi pin) berada di [aboveSheet], yang di-anchor ke tepi atas
+     * BottomSheet di XML (layout_anchor). CoordinatorLayout menghitung ulang posisinya tiap frame, jadi tidak ada
+     * translationY/margin manual, dan tidak ada callback BottomSheet / toggle visibilitas kartu yang mengubah
+     * layout params-nya. Bilah atas ([topBar]) tetap di-anchor ke top parent dan tidak pernah disentuh.
      */
-    private fun updateAboveSheet() {
-        val b = _binding ?: return
-        val rootH = b.mapRoot.height
-        if (rootH <= 0) return
-        val sheetVisible = when {
-            sheetBehavior.state == BottomSheetBehavior.STATE_HIDDEN -> 0
-            b.bottomSheet.height <= 0 || !b.bottomSheet.isLaidOut -> sheetBehavior.peekHeight
-            else -> rootH - b.bottomSheet.top
-        }
-        // Jangan pernah keluar layar: batas angkat = ruang kosong di atas tinggi aboveSheet
-        val maxLift = (rootH - b.aboveSheet.height).coerceAtLeast(0)
-        b.aboveSheet.translationY = -sheetVisible.coerceIn(0, maxLift).toFloat()
-    }
 
     /** Tombol Sembunyikan/SOS/Lokasiku tidak boleh hilang oleh mode fokus, relayout, atau kembali dari tab lain. */
     private fun ensureControlsVisible() {
@@ -329,6 +352,7 @@ class MapFragment : Fragment() {
         b.aboveSheet.alpha = 1f
         b.topBar.isVisible = true
         b.topBar.translationY = 0f
+        b.aboveSheet.translationY = 0f // posisi ditentukan anchor XML, bukan translasi
         b.layoutControls.isVisible = true
         listOf(b.fabSos, b.btnFocus, b.fabRecenter).forEach { v ->
             v.isVisible = true
@@ -336,7 +360,6 @@ class MapFragment : Fragment() {
             v.translationX = 0f
             v.translationY = 0f
         }
-        updateAboveSheet()
     }
 
     /** Snackbar selalu di atas tombol kontrol (tidak menutupinya). */

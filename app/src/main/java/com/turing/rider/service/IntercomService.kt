@@ -220,7 +220,6 @@ class IntercomService : Service() {
 
         val manager = WebRtcIntercomManager(
             context = this,
-            firebaseUrl = RadarConfig.FIREBASE_DB_URL,
             room = RiderProfile.room.value,
             selfId = RiderProfile.riderId,
             selfName = RiderProfile.name.value,

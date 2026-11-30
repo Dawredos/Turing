@@ -127,21 +127,39 @@ saat koneksi pulih. Status "terkirim" baru muncul setelah server mengonfirmasi.
 Pasang:
 1. Isi `RadarConfig.FIREBASE_APP_ID` (Firebase Console -> Project settings -> App ID aplikasi Android `com.turing.rider`),
    atau pasang `google-services.json` + plugin `com.google.gms.google-services` (maka konstanta itu diabaikan).
-2. Tambahkan Rules berikut (gabungkan dengan Rules `rooms`/`presence` yang sudah ada):
+2. Tambahkan Rules berikut (gabungkan dengan Rules `rooms` yang sudah ada):
 
 ```json
 {
   "rules": {
-    "messages": {
-      "$rider": {
+    "rooms": {
+      "$room": {
         ".read": true,
         ".write": true,
-        "$msg": {
-          ".validate": "newData.hasChildren(['i','f','m','t']) && newData.child('m').isString() && newData.child('m').val().length <= 500"
+        ".validate": "$room.length >= 6 && $room.length <= 20"
+      }
+    },
+    "chats": {
+      "$roomCode": {
+        "messages": {
+          ".read": true,
+          ".indexOn": ["t"],
+          "$msg": {
+            ".write": true,
+            ".validate": "newData.hasChildren(['i','f','m','t']) && newData.child('m').isString() && newData.child('m').val().length <= 500"
+          }
         }
+      }
+    },
+    "inbox": {
+      "$rider": {
+        ".read": true,
+        ".write": true
       }
     }
   }
 }
 ```
-Catatan: path `chats/<id>` (jalur REST lama) tidak dipakai lagi dan boleh dihapus dari Rules.
+Struktur chat: `chats/<kodeRuang>/messages/<pushId>` (kode ruang = dua riderId diurutkan, digabung `_`), ditulis dengan `push()` +
+`ServerValue.TIMESTAMP`. `inbox/<rider>/<kodeRuang>` hanya petunjuk agar rider yang belum jadi teman tetap menemukan ruangnya.
+Path `messages/<rider>` (versi sebelumnya) dan `chats/<id>` (REST lama) tidak dipakai lagi dan boleh dihapus dari Rules.

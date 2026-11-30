@@ -3,6 +3,7 @@ package com.turing.rider.voice
 import android.content.Context
 import android.media.AudioAttributes
 import android.os.SystemClock
+import android.util.Log
 import com.turing.rider.audio.BoostScale
 import com.turing.rider.p2p.Peer
 import org.json.JSONObject
@@ -80,8 +81,7 @@ object WebRtcConfig {
  */
 class WebRtcIntercomManager(
     context: Context,
-    firebaseUrl: String,
-    room: String,
+    private val room: String,
     private val selfId: String,
     private val selfName: String,
     private val listener: Listener
@@ -125,7 +125,7 @@ class WebRtcIntercomManager(
     }
 
     private val appContext = context.applicationContext
-    private val signaling = FirebaseSignaling(firebaseUrl, room, selfId, this)
+    private val signaling = FirebaseSignaling(room, selfId, this)
     private val session = ByteArray(4).also { SecureRandom().nextBytes(it) }
         .joinToString("") { "%02x".format(it) }
 
@@ -151,6 +151,7 @@ class WebRtcIntercomManager(
     private var lastIn = false
     private var errorReported = false
     private var signalingUp = false
+    private var signalingUpSince = 0L
     private var signalingDownSince = 0L
     private var linkFailures = 0
     private var lastStatus: NetStatus? = null
@@ -248,9 +249,10 @@ class WebRtcIntercomManager(
         }
 
         signalingDownSince = SystemClock.elapsedRealtime()
+        Log.i(TAG, "[$room] CONNECTING: memulai interkom internet, self=$selfId sesi=$session stun=${WebRtcConfig.STUN_URLS}")
         updateStatus() // CONNECTING
+        signaling.announce(selfName, session) // dicatat dulu; ditulis begitu tersambung
         signaling.start()
-        signaling.announce(selfName, session) { offset -> post { onClockReady(offset) } }
 
         exec.scheduleWithFixedDelay(
             { guarded { heartbeat() } }, WebRtcConfig.HEARTBEAT_MS, WebRtcConfig.HEARTBEAT_MS, TimeUnit.MILLISECONDS
@@ -266,6 +268,7 @@ class WebRtcIntercomManager(
     private fun doStop() {
         if (stopped) return
         stopped = true
+        Log.i(TAG, "[$room] DISCONNECTED: interkom internet dihentikan")
         signaling.stop() // hapus kehadiran kita -> rider lain menutup koneksi ke kita
         links.keys.toList().forEach { closeLink(it, notify = false) }
         links.clear()
@@ -284,19 +287,21 @@ class WebRtcIntercomManager(
     private fun fail(message: String) {
         if (errorReported) return
         errorReported = true
+        Log.e(TAG, "[$room] FAILED: $message")
         listener.onError(message)
     }
 
     // ---------------------------------------------------------------- jam server & kehadiran
 
     private fun heartbeat() {
-        signaling.announce(selfName, session, if (clockReady) null else { offset -> post { onClockReady(offset) } })
+        signaling.announce(selfName, session)
     }
 
     private fun onClockReady(offset: Long) {
-        if (clockReady) return
         clockOffset = offset
+        if (clockReady) return
         clockReady = true
+        Log.i(TAG, "[$room] jam server siap, selisih=${offset}ms")
         val pendingMessages = ArrayList(deferred)
         deferred.clear()
         pendingMessages.forEach { (key, msg) -> handleMessage(key, msg) }
@@ -309,8 +314,17 @@ class WebRtcIntercomManager(
 
     // ---------------------------------------------------------------- FirebaseSignaling.Listener
 
+    override fun onStateChanged(state: FirebaseSignaling.State, detail: String) {
+        Log.i(TAG, "[$room] signaling $state: $detail")
+    }
+
+    override fun onFatal(message: String) = post { fail(message); doStop() }
+
+    override fun onServerOffset(offsetMs: Long) = post { onClockReady(offsetMs) }
+
     override fun onConnectionChanged(connected: Boolean) = post {
         if (connected) {
+            if (!signalingUp) signalingUpSince = SystemClock.elapsedRealtime()
             signalingUp = true
         } else if (signalingUp) {
             signalingUp = false
@@ -318,12 +332,6 @@ class WebRtcIntercomManager(
         }
         listener.onSignalingChanged(connected)
         updateStatus()
-    }
-
-    override fun onPeersSnapshot(peers: Map<String, JSONObject>) = post {
-        presence.clear()
-        peers.forEach { (id, node) -> putPresence(id, node) }
-        reconcile()
     }
 
     override fun onPeerChanged(id: String, node: JSONObject?) = post {
@@ -363,7 +371,14 @@ class WebRtcIntercomManager(
     }
 
     private fun maintenance() {
-        if (!clockReady) return
+        if (!clockReady) {
+            // Jam server tak kunjung datang (mis. .info/serverTimeOffset tertahan): jangan biarkan "0 rider" macet
+            if (signalingUp && SystemClock.elapsedRealtime() - signalingUpSince > CLOCK_FALLBACK_MS) {
+                Log.w(TAG, "[$room] jam server belum tersedia, memakai jam ponsel (selisih 0)")
+                onClockReady(0L)
+            }
+            return
+        }
         presence.entries.removeAll { !isFresh(it.value) }
         val now = SystemClock.elapsedRealtime()
         for (link in links.values.toList()) {
@@ -398,9 +413,12 @@ class WebRtcIntercomManager(
                 if (now - signalingDownSince > WebRtcConfig.SIGNALING_FAIL_MS) NetStatus.FAILED else NetStatus.CONNECTING
             linkFailures >= WebRtcConfig.MAX_LINK_FAILURES -> NetStatus.FAILED
             links.isNotEmpty() -> NetStatus.CONNECTING
+            // Rider lain sudah terdeteksi di ruang tetapi negosiasi (offer/answer) belum dimulai
+            presence.values.any(::isFresh) && clockReady -> NetStatus.CONNECTING
             else -> NetStatus.CONNECTED // sudah di ruang, menunggu rider lain
         }
         if (status != lastStatus) {
+            Log.i(TAG, "[$room] status $lastStatus -> $status (links=${links.size}, hadir=${presence.size})")
             lastStatus = status
             listener.onNetStatus(status)
         }
@@ -461,6 +479,7 @@ class WebRtcIntercomManager(
 
     private fun buildRtcConfig(): PeerConnection.RTCConfiguration {
         val servers = ArrayList<PeerConnection.IceServer>()
+        // STUN publik: kandidat server-reflexive dikumpulkan lalu ditukar lewat Firebase
         WebRtcConfig.STUN_URLS.forEach { servers += PeerConnection.IceServer.builder(it).createIceServer() }
         WebRtcConfig.TURN_SERVERS.forEach {
             servers += PeerConnection.IceServer.builder(it.url)
@@ -473,6 +492,10 @@ class WebRtcIntercomManager(
             continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
             bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
             rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
+            // Semua jenis kandidat (host, srflx lewat STUN, relay bila ada TURN) + TCP sebagai cadangan
+            iceTransportsType = PeerConnection.IceTransportsType.ALL
+            tcpCandidatePolicy = PeerConnection.TcpCandidatePolicy.ENABLED
+            candidateNetworkPolicy = PeerConnection.CandidateNetworkPolicy.ALL
         }
     }
 
@@ -483,8 +506,17 @@ class WebRtcIntercomManager(
 
         val holder = arrayOfNulls<Link>(1)
         val observer = object : PcObserverAdapter() {
+            override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
+                Log.i(TAG, "[$room] ICE $peerId: $state")
+            }
+
+            override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {
+                Log.d(TAG, "[$room] ICE gathering $peerId: $state")
+            }
+
             override fun onIceCandidate(candidate: IceCandidate?) {
                 val c = candidate ?: return
+                Log.d(TAG, "[$room] kandidat lokal untuk $peerId: ${Regex("typ (\\w+)").find(c.sdp)?.groupValues?.get(1) ?: "?"}")
                 post {
                     val l = holder[0] ?: return@post
                     if (l.closed || links[peerId] !== l) return@post
@@ -500,6 +532,7 @@ class WebRtcIntercomManager(
                     val l = holder[0] ?: return@post
                     if (l.closed) return@post
                     l.state = s
+                    Log.i(TAG, "[$room] koneksi $peerId: $s")
                     when (s) {
                         PeerConnection.PeerConnectionState.CONNECTED -> {
                             l.disconnectedAt = 0L
@@ -785,5 +818,7 @@ class WebRtcIntercomManager(
         /** Selisih totalAudioEnergy per 250 ms yang dianggap "ada suara" (≈ tingkat audio 0,02). */
         const val ENERGY_DELTA = 1e-4
         @Volatile var factoryInitialized = false
+        const val TAG = "MyTuring-WebRtc"
+        const val CLOCK_FALLBACK_MS = 5_000L
     }
 }

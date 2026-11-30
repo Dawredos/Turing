@@ -5,7 +5,7 @@
    - Pencarian    : tombol bulat kecil (kiri atas) -> membuka kartu pencarian di bawah bilah
    - Dok bawah    : BottomSheet (kecepatan ringkas -> tarik/ketuk untuk GPS + Radar Rombongan)
    - Kartu navigasi: ringkas satu baris, ketuk untuk detail
-   - Kartu teman   : muncul hanya saat marker teman diketuk
+   - Kartu teman   : muncul hanya saat marker teman diketuk, menempel di atas dok bawah (anchor)
    - Tombol mata   : "mode fokus" menyembunyikan semua panel kecuali navigasi ringkas
 -->
 <androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -205,12 +205,18 @@
         </LinearLayout>
     </androidx.constraintlayout.widget.ConstraintLayout>
 
-    <!-- DI ATAS DOK: dipindahkan lewat kode mengikuti tinggi BottomSheet -->
+    <!--
+      DI ATAS DOK: di-anchor ke tepi ATAS BottomSheet lewat CoordinatorLayout (layout_anchor), bukan lewat
+      translationY manual. Kartu teman/navigasi/pin selalu menempel di bagian bawah layar, tepat di atas panel
+      kecepatan, mengikuti tarikan sheet, dan tidak pernah loncat ke atas / menimpa status bar saat visibilitas berubah.
+    -->
     <LinearLayout
         android:id="@+id/aboveSheet"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
+        android:layout_gravity="top|center_horizontal"
+        app:layout_anchor="@id/bottomSheet"
+        app:layout_anchorGravity="top|center_horizontal"
         android:clipChildren="false"
         android:clipToPadding="false"
         android:elevation="24dp"
@@ -274,6 +280,7 @@
             android:id="@+id/cardFriend"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
             android:layout_marginBottom="8dp"
             android:visibility="gone">
 

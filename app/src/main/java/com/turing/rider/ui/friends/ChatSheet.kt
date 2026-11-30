@@ -5,6 +5,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.core.os.bundleOf
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentManager
@@ -24,7 +25,7 @@ class ChatSheet : BottomSheetDialogFragment() {
     private var _b: SheetChatBinding? = null
     private val b get() = _b!!
     private val friendId by lazy { requireArguments().getString(ARG_ID).orEmpty() }
-    private val adapter = ChatAdapter()
+    private val adapter = ChatAdapter { m -> ChatRepository.retry(m.id) }
 
     override fun onCreateView(i: LayoutInflater, c: ViewGroup?, s: Bundle?): View =
         SheetChatBinding.inflate(i, c, false).also { _b = it }.root
@@ -42,6 +43,11 @@ class ChatSheet : BottomSheetDialogFragment() {
         b.btnSend.setOnClickListener {
             val t = b.etMessage.text?.toString()?.trim().orEmpty()
             if (t.isNotEmpty()) { ChatRepository.send(friendId, t); b.etMessage.text?.clear() }
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            ChatRepository.sendFailed.collect { id ->
+                if (id == friendId) Toast.makeText(requireContext(), R.string.chat_send_failed, Toast.LENGTH_LONG).show()
+            }
         }
         viewLifecycleOwner.lifecycleScope.launch {
             ChatRepository.messages(friendId).collect { list ->
