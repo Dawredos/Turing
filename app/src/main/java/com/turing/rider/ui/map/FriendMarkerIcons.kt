@@ -36,17 +36,18 @@ class FriendMarkerIcons(private val context: Context) {
     private val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); style = Paint.Style.FILL }
     private val arrow = Path()
 
-    fun icon(name: String, color: Int, online: Boolean, selected: Boolean, bearing: Float): Result {
+    fun icon(name: String, color: Int, online: Boolean, selected: Boolean, bearing: Float, sos: Boolean = false): Result {
         val bucket = if (bearing >= 0f) ((bearing + 7.5f) / 15f).toInt() % 24 else -1
-        val key = "$name|$color|$online|$selected|$bucket"
+        val key = "$name|$color|$online|$selected|$bucket|$sos"
         cache.get(key)?.let { return it }
-        return render(name, color, online, selected, bucket).also { cache.put(key, it) }
+        return render(name, color, online, selected, bucket, sos).also { cache.put(key, it) }
     }
 
-    private fun render(name: String, color: Int, online: Boolean, selected: Boolean, bucket: Int): Result {
-        val label = if (name.length > MAX_LABEL) name.take(MAX_LABEL - 1) + "…" else name
-        val accent = if (online) color else 0xFF9CA3AF.toInt()
-        val alpha = if (online) 255 else 170
+    private fun render(name: String, color: Int, online: Boolean, selected: Boolean, bucket: Int, sos: Boolean): Result {
+        val text = if (sos) "SOS · $name" else name
+        val label = if (text.length > MAX_LABEL) text.take(MAX_LABEL - 1) + "…" else text
+        val accent = when { sos -> SOS_RED; online -> color; else -> 0xFF9CA3AF.toInt() }
+        val alpha = if (online || sos) 255 else 170
 
         val padX = 8f * density
         val padY = 4f * density
@@ -56,7 +57,7 @@ class FriendMarkerIcons(private val context: Context) {
         val pillW = textW + 2 * padX
         val pillH = textH + 2 * padY
 
-        val dotR = (if (selected) 13f else 11f) * density
+        val dotR = (if (selected || sos) 14f else 11f) * density
         val ring = 2.5f * density
         val gap = 3f * density
         val dotD = 2 * (dotR + ring)
@@ -70,14 +71,15 @@ class FriendMarkerIcons(private val context: Context) {
         // Pil nama
         val top = 2f * density
         val pill = RectF(cx - pillW / 2f, top, cx + pillW / 2f, top + pillH)
-        pillFill.color = 0xFFFFFFFF.toInt()
-        pillFill.alpha = if (online) 245 else 200
+        pillFill.color = if (sos) SOS_RED else 0xFFFFFFFF.toInt()
+        pillFill.alpha = if (online || sos) 245 else 200
         c.drawRoundRect(pill, pillH / 2f, pillH / 2f, pillFill)
         stroke.color = accent
         stroke.strokeWidth = (if (selected) 2.5f else 1.6f) * density
         stroke.alpha = alpha
         c.drawRoundRect(pill, pillH / 2f, pillH / 2f, stroke)
-        textPaint.alpha = if (online) 255 else 170
+        textPaint.color = if (sos) 0xFFFFFFFF.toInt() else 0xFF111827.toInt()
+        textPaint.alpha = alpha
         c.drawText(label, cx - textW / 2f, pill.top + padY - fm.ascent, textPaint)
 
         // Titik warna + cincin putih
@@ -108,5 +110,6 @@ class FriendMarkerIcons(private val context: Context) {
 
     private companion object {
         const val MAX_LABEL = 18
+        const val SOS_RED = 0xFFDC2626.toInt()
     }
 }

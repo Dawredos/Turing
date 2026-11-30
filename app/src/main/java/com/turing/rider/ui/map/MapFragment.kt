@@ -17,6 +17,7 @@ import android.os.Bundle
 import android.transition.AutoTransition
 import android.transition.TransitionManager
 import android.provider.Settings
+import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -116,6 +117,7 @@ class MapFragment : Fragment() {
     private var navCompact = true
     private var focusMode = false
     private var selectedFriendId: String? = null
+    private val sosAlerted = HashSet<String>()
 
     private val switchListener = CompoundButton.OnCheckedChangeListener { _, checked ->
         if (checked) tryStartTracking() else viewModel.stop()
@@ -163,6 +165,7 @@ class MapFragment : Fragment() {
         setupPanels()
         setupSearch()
         setupRadar()
+        setupSos()
 
         binding.switchGps.setOnCheckedChangeListener(switchListener)
         binding.btnResetTrip.setOnClickListener { viewModel.resetTrip() }
@@ -550,6 +553,51 @@ class MapFragment : Fragment() {
         }
     }
 
+    // ---------------------------------------------------------------- SOS
+
+    private fun setupSos() {
+        binding.fabSos.setOnClickListener {
+            if (viewModel.radar.value.sosActive) confirmCancelSos()
+            else Snackbar.make(binding.root, R.string.sos_hold_hint, Snackbar.LENGTH_SHORT).show()
+        }
+        binding.fabSos.setOnLongClickListener { activateSos(); true } // tahan = cegah salah tekan
+    }
+
+    private fun activateSos() {
+        if (!viewModel.state.value.isTracking) tryStartTracking()
+        viewModel.radarSetSos(true)
+        binding.fabSos.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        val r = viewModel.radar.value
+        if (r.mode == RadarMode.OFFLINE_P2P && !r.p2pLinkActive) askStartIntercom()
+    }
+
+    private fun confirmCancelSos() {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.sos_cancel_title)
+            .setMessage(R.string.sos_cancel_message)
+            .setPositiveButton(R.string.sos_cancel_yes) { _, _ -> viewModel.radarSetSos(false) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun renderSos(r: RadarState) {
+        val b = binding
+        val red = ContextCompat.getColor(requireContext(), R.color.turing_error)
+        val white = ContextCompat.getColor(requireContext(), R.color.white)
+        b.fabSos.setText(if (r.sosActive) R.string.sos_active else R.string.sos_button)
+        b.fabSos.backgroundTintList = ColorStateList.valueOf(if (r.sosActive) red else white)
+        b.fabSos.setTextColor(if (r.sosActive) white else red)
+
+        // Peringatan SOS dari teman (sekali per teman per sesi SOS)
+        val sosIds = r.friends.filter { it.sos }.map { it.id }.toSet()
+        r.friends.filter { it.sos && sosAlerted.add(it.id) }.forEach { f ->
+            b.root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            Snackbar.make(b.root, getString(R.string.sos_friend_alert, f.name), Snackbar.LENGTH_LONG)
+                .setAction(R.string.sos_show) { selectFriend(f.id) }.show()
+        }
+        sosAlerted.retainAll(sosIds)
+    }
+
     private fun onRadarSwitch(on: Boolean) {
         viewModel.radarSetEnabled(on)
         if (!on) {
@@ -642,6 +690,7 @@ class MapFragment : Fragment() {
 
     private fun renderRadar(r: RadarState) {
         val b = binding
+        renderSos(r)
 
         setSwitchSilently(b.switchRadar, r.enabled, radarListener)
         setSwitchSilently(b.switchRadarInternet, r.mode == RadarMode.INTERNET, radarModeListener)
@@ -722,13 +771,15 @@ class MapFragment : Fragment() {
             val online = f.isOnline(now)
             val selected = f.id == selectedFriendId
             val bearing = if (online) f.bearing else -1f
-            val key = "${f.name}|${f.color}|$online|$selected|${if (bearing >= 0f) (bearing / 15f).toInt() else -1}"
+            val key = "${f.name}|${f.color}|$online|$selected|${if (bearing >= 0f) (bearing / 15f).toInt() else -1}|${f.sos}"
             if (friendIconKeys[f.id] != key) {
                 friendIconKeys[f.id] = key
-                val icon = friendIcons.icon(f.name, f.color, online, selected, bearing)
+                val icon = friendIcons.icon(f.name, f.color, online, selected, bearing, f.sos)
                 marker.icon = icon.drawable
                 marker.setAnchor(Marker.ANCHOR_CENTER, icon.anchorY)
             }
+            // SOS berkedip tiap detik (onTick sudah memanggil fungsi ini)
+            marker.alpha = if (f.sos && (now / 1000) % 2 == 0L) 0.45f else 1f
         }
         friendMarkers.keys.filter { it !in seen }.forEach { id ->
             friendMarkers.remove(id)?.let { map.overlays.remove(it) }
@@ -780,6 +831,10 @@ class MapFragment : Fragment() {
         b.tvFriendStatus.setTextColor(
             ContextCompat.getColor(requireContext(), if (online) R.color.turing_primary else R.color.turing_text_secondary)
         )
+        if (f.sos) {
+            b.tvFriendStatus.text = getString(R.string.sos_friend_status, via)
+            b.tvFriendStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.turing_error))
+        }
         b.tvFriendSpeed.text = getString(
             if (online) R.string.friend_speed else R.string.friend_speed_last, f.speedKmh
         )

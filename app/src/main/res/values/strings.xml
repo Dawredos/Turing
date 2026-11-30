@@ -280,4 +280,15 @@
     <string name="intercom_net_connecting">Menyambung ke rombongan…</string>
     <string name="intercom_net_connected">Tersambung • suara langsung P2P, terenkripsi</string>
     <string name="intercom_notif_net_connecting">Menyambung ke rombongan…</string>
+
+    <!-- SOS -->
+    <string name="sos_button">SOS</string>
+    <string name="sos_active">SOS AKTIF</string>
+    <string name="sos_hold_hint">Tahan tombol SOS untuk mengirim sinyal darurat</string>
+    <string name="sos_cancel_title">Matikan SOS?</string>
+    <string name="sos_cancel_message">Posisi darurat Anda tidak lagi ditandai di radar teman.</string>
+    <string name="sos_cancel_yes">Matikan SOS</string>
+    <string name="sos_friend_alert">🆘 %1$s mengirim SOS!</string>
+    <string name="sos_show">Lihat</string>
+    <string name="sos_friend_status">🆘 SOS • via %1$s</string>
 </resources>

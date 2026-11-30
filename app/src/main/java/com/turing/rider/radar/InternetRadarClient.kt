@@ -20,7 +20,7 @@ class InternetRadarClient(baseUrl: String) {
 
     @Throws(IOException::class)
     fun push(room: String, riderId: String, name: String, color: Int, fix: RadarFix) {
-        val body = JSONObject()
+        val json = JSONObject()
             .put("n", name)
             .put("c", color)
             .put("la", Math.round(fix.lat * 1e6) / 1e6)
@@ -28,7 +28,8 @@ class InternetRadarClient(baseUrl: String) {
             .put("b", fix.bearing.roundToInt())
             .put("s", (fix.speedMs * 3.6f).roundToInt())
             .put("t", fix.timeMs)
-            .toString()
+        if (fix.sos) json.put("sos", 1) // PUT menimpa node, jadi SOS hilang otomatis saat dimatikan
+        val body = json.toString()
         request("PUT", "$base/rooms/$room/$riderId.json?print=silent", body)
     }
 
@@ -53,7 +54,8 @@ class InternetRadarClient(baseUrl: String) {
                 lon = o.getDouble("lo"),
                 bearing = o.optInt("b", -1).toFloat(),
                 speedKmh = o.optInt("s", 0),
-                updatedAt = minOf(sentAt, now) // jam ponsel pengirim bisa sedikit berbeda
+                updatedAt = minOf(sentAt, now), // jam ponsel pengirim bisa sedikit berbeda
+                sos = o.optInt("sos", 0) == 1
             )
         }
         return out

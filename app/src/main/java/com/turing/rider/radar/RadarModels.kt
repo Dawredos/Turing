@@ -27,7 +27,8 @@ data class RadarFix(
     val speedMs: Float,
     val timeMs: Long,
     val name: String = "",
-    val color: Int = 0
+    val color: Int = 0,
+    val sos: Boolean = false
 )
 
 /** Teman di radar. [updatedAt] = waktu (jam ponsel ini) posisi terakhir diterima. */
@@ -39,7 +40,8 @@ data class Friend(
     val lon: Double,
     val bearing: Float,
     val speedKmh: Int,
-    val updatedAt: Long
+    val updatedAt: Long,
+    val sos: Boolean = false
 ) {
     val viaP2p: Boolean get() = id.startsWith("p2p:")
 
@@ -59,5 +61,7 @@ data class RadarState(
     val p2pLinkActive: Boolean = false,
     val serverConfigured: Boolean = false,
     val lastSyncMs: Long = 0L,
+    /** true jika rider ini sedang menyiarkan SOS. */
+    val sosActive: Boolean = false,
     val error: String? = null
 )

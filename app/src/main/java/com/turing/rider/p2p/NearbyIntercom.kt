@@ -109,7 +109,7 @@ class NearbyIntercom(
         if (ids.isEmpty()) return
         val name = fix.name.toByteArray(Charsets.UTF_8).let { if (it.size > MAX_NAME_BYTES) it.copyOf(MAX_NAME_BYTES) else it }
         val bb = ByteBuffer.allocate(LOCATION_FIXED_SIZE + name.size)
-        bb.put(TYPE_LOCATION)
+        bb.put(if (fix.sos) TYPE_LOCATION_SOS else TYPE_LOCATION)
             .putDouble(fix.lat)
             .putDouble(fix.lon)
             .putFloat(fix.bearing)
@@ -216,7 +216,7 @@ class NearbyIntercom(
             if (bytes.isEmpty()) return
             when (bytes[0]) {
                 TYPE_AUDIO -> callback.onAudioReceived(endpointId, bytes.copyOfRange(1, bytes.size))
-                TYPE_LOCATION -> if (bytes.size >= LOCATION_FIXED_SIZE) {
+                TYPE_LOCATION, TYPE_LOCATION_SOS -> if (bytes.size >= LOCATION_FIXED_SIZE) {
                     val bb = ByteBuffer.wrap(bytes, 1, bytes.size - 1)
                     val lat = bb.double
                     val lon = bb.double
@@ -229,7 +229,8 @@ class NearbyIntercom(
                     } else ""
                     callback.onLocationReceived(
                         endpointId,
-                        RadarFix(lat, lon, bearing, speed, System.currentTimeMillis(), name, color)
+                        RadarFix(lat, lon, bearing, speed, System.currentTimeMillis(), name, color,
+                            sos = bytes[0] == TYPE_LOCATION_SOS)
                     )
                 }
             }
@@ -259,6 +260,7 @@ class NearbyIntercom(
         const val SERVICE_ID = "com.turing.rider.intercom"
         const val TYPE_AUDIO: Byte = 1
         const val TYPE_LOCATION: Byte = 2
+        const val TYPE_LOCATION_SOS: Byte = 3 // layout sama dengan TYPE_LOCATION
         const val LOCATION_FIXED_SIZE = 1 + 8 + 8 + 4 + 4 + 4 + 1 // jenis + lat + lon + arah + kecepatan + warna + panjang nama
         const val MAX_NAME_BYTES = 48
         const val RETRY_MS = 3_000L

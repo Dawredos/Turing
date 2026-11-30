@@ -96,13 +96,21 @@ class RadarController(app: Application, private val scope: CoroutineScope) {
 
     fun setEnabled(on: Boolean) {
         if (_state.value.enabled == on) return
-        _state.update { it.copy(enabled = on, error = null) }
+        _state.update { it.copy(enabled = on, error = null, sosActive = if (on) it.sosActive else false) }
         if (!on) {
             internetFriends = emptyList()
             leaveRoom()
         }
         restartLoop()
         publishFriends()
+    }
+
+    /** Nyalakan/matikan siaran SOS. SOS otomatis menyalakan radar dan langsung mengirim posisi. */
+    fun setSos(on: Boolean) {
+        if (_state.value.sosActive == on) return
+        _state.update { it.copy(sosActive = on) }
+        if (on && !_state.value.enabled) setEnabled(true)
+        pushNow()
     }
 
     fun setInternetMode(on: Boolean) {
@@ -163,7 +171,8 @@ class RadarController(app: Application, private val scope: CoroutineScope) {
             val prev = lastPushLoc
             val moved = loc != null &&
                 (prev == null || loc.distanceTo(prev) >= RadarConfig.INTERNET_MOVE_THRESHOLD_M)
-            val push = loc != null && (moved || nowMono - lastPushAt >= RadarConfig.INTERNET_HEARTBEAT_MS)
+            val sos = _state.value.sosActive
+            val push = loc != null && (moved || sos || nowMono - lastPushAt >= RadarConfig.INTERNET_HEARTBEAT_MS)
             val fix = if (push && loc != null) loc.toFix() else null
 
             try {
@@ -247,7 +256,8 @@ class RadarController(app: Application, private val scope: CoroutineScope) {
         speedMs = if (hasSpeed()) speed else 0f,
         timeMs = System.currentTimeMillis(),
         name = RiderProfile.name.value,
-        color = RiderProfile.color.value
+        color = RiderProfile.color.value,
+        sos = _state.value.sosActive
     )
 
     private fun loadMode(): RadarMode =

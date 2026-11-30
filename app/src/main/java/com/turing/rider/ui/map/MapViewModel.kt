@@ -48,6 +48,7 @@ class MapViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun radarSetEnabled(on: Boolean) = radarController.setEnabled(on)
     fun radarSetInternetMode(on: Boolean) = radarController.setInternetMode(on)
+    fun radarSetSos(on: Boolean) = radarController.setSos(on)
 
     // ---- Navigasi ----
     private val _nav = MutableStateFlow(NavState())

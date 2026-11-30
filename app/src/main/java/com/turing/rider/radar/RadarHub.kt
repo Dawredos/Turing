@@ -47,7 +47,8 @@ object RadarHub {
             lon = fix.lon,
             bearing = fix.bearing,
             speedKmh = Math.round(fix.speedMs * 3.6f),
-            updatedAt = System.currentTimeMillis()
+            updatedAt = System.currentTimeMillis(),
+            sos = fix.sos
         )
         _offlineFriends.update { it + (id to friend) }
     }
