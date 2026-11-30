@@ -1,35 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
-    android:id="@+id/root"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/turing_background"
-    android:orientation="vertical"
-    tools:context=".MainActivity">
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/turing_background" tools:context=".MainActivity">
 
-    <!-- Hanya satu fragment yang terlihat; sisanya di-hide oleh MainActivity.
-         Latar solid mencegah isi layar lain tembus saat transisi. -->
-    <androidx.fragment.app.FragmentContainerView
-        android:id="@+id/fragmentContainer"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:background="@color/turing_background" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+        <androidx.fragment.app.FragmentContainerView android:id="@+id/fragmentContainer"
+            android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            android:background="@color/turing_background" />
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/turing_outline" />
+        <com.google.android.material.bottomnavigation.BottomNavigationView android:id="@+id/bottomNav"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            app:backgroundTint="@color/turing_surface" app:itemIconTint="@color/nav_item_color"
+            app:itemTextColor="@color/nav_item_color" app:labelVisibilityMode="labeled" app:menu="@menu/menu_bottom_nav" />
+    </LinearLayout>
 
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/turing_outline" />
-
-    <com.google.android.material.bottomnavigation.BottomNavigationView
-        android:id="@+id/bottomNav"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        app:backgroundTint="@color/turing_surface"
-        app:itemIconTint="@color/nav_item_color"
-        app:itemTextColor="@color/nav_item_color"
-        app:labelVisibilityMode="labeled"
-        app:menu="@menu/menu_bottom_nav" />
-</LinearLayout>
+    <!-- Banner chat: melayang di atas, tidak memblokir layar -->
+    <com.google.android.material.card.MaterialCardView android:id="@+id/chatBanner"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="top"
+        android:layout_margin="12dp" android:visibility="gone" android:clickable="true" android:focusable="true"
+        app:cardBackgroundColor="@color/turing_dark" app:cardElevation="8dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center_vertical" android:orientation="horizontal" android:padding="12dp">
+            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:importantForAccessibility="no"
+                android:src="@drawable/ic_group" app:tint="@color/white" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp"
+                android:layout_weight="1" android:orientation="vertical">
+                <TextView android:id="@+id/bannerTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:ellipsize="end" android:maxLines="1" android:textColor="@color/white" android:textSize="15sp" android:textStyle="bold" />
+                <TextView android:id="@+id/bannerText" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:ellipsize="end" android:maxLines="2" android:textColor="@color/turing_primary_container" android:textSize="14sp" />
+            </LinearLayout>
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+</FrameLayout>

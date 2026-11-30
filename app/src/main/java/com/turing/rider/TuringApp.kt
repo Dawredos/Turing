@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import androidx.appcompat.app.AppCompatDelegate
 import com.turing.rider.radar.RiderProfile
+import com.turing.rider.social.ChatRepository
+import com.turing.rider.social.FriendRepository
 import org.osmdroid.config.Configuration
 import java.io.File
 
@@ -11,6 +13,8 @@ class TuringApp : Application() {
     override fun onCreate() {
         super.onCreate()
         RiderProfile.init(this)
+        ChatRepository.init(this)
+        FriendRepository.init(this)
         // Tema terang saja: kontras maksimal di bawah sinar matahari
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
 

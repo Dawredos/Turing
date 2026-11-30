@@ -5,6 +5,8 @@ import android.content.Context
 import android.location.Location
 import android.os.SystemClock
 import com.turing.rider.R
+import com.turing.rider.social.FriendRepository
+import com.turing.rider.social.FriendStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -186,6 +188,12 @@ class RadarController(app: Application, private val scope: CoroutineScope) {
                     joinedRoom = room
                 }
                 internetFriends = friends
+                val nowMs = System.currentTimeMillis()
+                friends.forEach { f ->
+                    val id = f.id.removePrefix("net:")
+                    if (nowMs - f.updatedAt < FriendStatus.ONLINE_MS) FriendRepository.onPaired(id, f.name, f.color, f.updatedAt)
+                    FriendRepository.touchSeen(id, f.updatedAt)
+                }
                 failures = 0
                 _state.update { it.copy(error = null, lastSyncMs = System.currentTimeMillis()) }
                 publishFriends()

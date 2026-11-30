@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/profile_title" android:textAppearance="@style/TextAppearance.Turing.Title" />
+
+        <!-- 1. Emergency & Contacts -->
+        <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/profile_emergency_title" android:textAppearance="@style/TextAppearance.Turing.Label" />
+
+                <com.google.android.material.textfield.TextInputLayout style="@style/Widget.Turing.TextInput"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:hint="@string/profile_sos1_name">
+                    <com.google.android.material.textfield.TextInputEditText android:id="@+id/etSos1Name"
+                        android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="textPersonName" />
+                </com.google.android.material.textfield.TextInputLayout>
+                <com.google.android.material.textfield.TextInputLayout style="@style/Widget.Turing.TextInput"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:hint="@string/profile_sos1_phone">
+                    <com.google.android.material.textfield.TextInputEditText android:id="@+id/etSos1Phone"
+                        android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="phone" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout style="@style/Widget.Turing.TextInput"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:hint="@string/profile_sos2_name">
+                    <com.google.android.material.textfield.TextInputEditText android:id="@+id/etSos2Name"
+                        android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="textPersonName" />
+                </com.google.android.material.textfield.TextInputLayout>
+                <com.google.android.material.textfield.TextInputLayout style="@style/Widget.Turing.TextInput"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:hint="@string/profile_sos2_phone">
+                    <com.google.android.material.textfield.TextInputEditText android:id="@+id/etSos2Phone"
+                        android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="phone" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:hint="@string/profile_blood">
+                    <com.google.android.material.textfield.MaterialAutoCompleteTextView android:id="@+id/etBlood"
+                        android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="none" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout style="@style/Widget.Turing.TextInput"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:hint="@string/profile_medical_notes">
+                    <com.google.android.material.textfield.TextInputEditText android:id="@+id/etMedical"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:gravity="top" android:inputType="textMultiLine|textCapSentences" android:minLines="3" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnSaveEmergency"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="@string/profile_save" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- 2. Trip History & Log -->
+        <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/profile_trips_title" android:textAppearance="@style/TextAppearance.Turing.Label" />
+                <TextView android:id="@+id/tvTripsEmpty" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                    android:text="@string/profile_trips_empty" android:textAppearance="@style/TextAppearance.Turing.Body" />
+                <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvTrips"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:nestedScrollingEnabled="false" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- 3. Riding Stats & Achievements -->
+        <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="16dp" android:layout_marginBottom="16dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/profile_stats_title" android:textAppearance="@style/TextAppearance.Turing.Label" />
+                <GridLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:columnCount="2">
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:layout_marginBottom="12dp" android:orientation="vertical">
+                        <TextView android:id="@+id/tvStatDistance" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textAppearance="@style/TextAppearance.Turing.Label" android:textColor="@color/turing_primary" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/stat_distance" android:textAppearance="@style/TextAppearance.Turing.Body" android:textSize="13sp" />
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:layout_marginBottom="12dp" android:orientation="vertical">
+                        <TextView android:id="@+id/tvStatTrips" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textAppearance="@style/TextAppearance.Turing.Label" android:textColor="@color/turing_primary" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/stat_trips" android:textAppearance="@style/TextAppearance.Turing.Body" android:textSize="13sp" />
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical">
+                        <TextView android:id="@+id/tvStatTime" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textAppearance="@style/TextAppearance.Turing.Label" android:textColor="@color/turing_primary" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/stat_time" android:textAppearance="@style/TextAppearance.Turing.Body" android:textSize="13sp" />
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical">
+                        <TextView android:id="@+id/tvStatTopSpeed" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textAppearance="@style/TextAppearance.Turing.Label" android:textColor="@color/turing_primary" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/stat_top_speed" android:textAppearance="@style/TextAppearance.Turing.Body" android:textSize="13sp" />
+                    </LinearLayout>
+                </GridLayout>
+                <com.google.android.material.chip.ChipGroup android:id="@+id/chipAchievements"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

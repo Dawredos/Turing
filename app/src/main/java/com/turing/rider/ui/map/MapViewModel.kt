@@ -6,6 +6,8 @@ import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.turing.rider.R
+import com.turing.rider.data.TripEntity
+import com.turing.rider.data.TuringDatabase
 import com.turing.rider.location.LocationTracker
 import com.turing.rider.location.TrackingState
 import com.turing.rider.navigation.NavState
@@ -19,7 +21,9 @@ import com.turing.rider.radar.RadarController
 import com.turing.rider.radar.RadarState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,6 +42,13 @@ import kotlin.math.max
 class MapViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private val tracker = LocationTracker(app)
+
+    // ---- log perjalanan (Profil) ----
+    private val tripDao = TuringDatabase.get(app).tripDao()
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO) // tetap hidup saat onCleared()
+    private var tripStartMs = 0L
+    private var trackedMs = 0L
+    private var segStartMs = 0L // elapsedRealtime segmen pelacakan aktif; 0 = berhenti
 
     val state: StateFlow<TrackingState> = tracker.state
     val points: List<GeoPoint> get() = tracker.points
@@ -72,9 +83,46 @@ class MapViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun start(): Boolean = tracker.start()
-    fun stop() = tracker.stop()
-    fun resetTrip() = tracker.resetTrip()
+    fun start(): Boolean {
+        val ok = tracker.start()
+        if (ok && segStartMs == 0L) {
+            segStartMs = SystemClock.elapsedRealtime()
+            if (tripStartMs == 0L) tripStartMs = System.currentTimeMillis()
+        }
+        return ok
+    }
+
+    fun stop() {
+        tracker.stop()
+        closeSegment()
+        saveTrip()
+    }
+
+    fun resetTrip() {
+        closeSegment()
+        saveTrip()
+        tracker.resetTrip()
+        tripStartMs = 0L
+        trackedMs = 0L
+        if (tracker.state.value.isTracking) {
+            segStartMs = SystemClock.elapsedRealtime()
+            tripStartMs = System.currentTimeMillis()
+        }
+    }
+
+    private fun closeSegment() {
+        if (segStartMs != 0L) {
+            trackedMs += SystemClock.elapsedRealtime() - segStartMs
+            segStartMs = 0L
+        }
+    }
+
+    private fun saveTrip() {
+        val s = tracker.state.value
+        if (tripStartMs == 0L || s.tripMeters < MIN_TRIP_M) return
+        val t = TripEntity(tripStartMs, System.currentTimeMillis(), s.tripMeters, s.maxSpeedKmh, trackedMs)
+        ioScope.launch { tripDao.upsert(t) } // id = waktu mulai, jadi simpan berulang hanya memperbarui
+    }
     fun fetchLastKnown(onResult: (Location?) -> Unit) = tracker.fetchLastKnown(onResult)
 
     // ---------------------------------------------------------------- pencarian tujuan
@@ -255,11 +303,14 @@ class MapViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        closeSegment()
+        saveTrip()
         tracker.stop()
         radarController.shutdown()
     }
 
     private companion object {
+        const val MIN_TRIP_M = 100f
         const val ARRIVE_METERS = 25.0
         const val OFF_ROUTE_METERS = 60.0
         const val OFF_ROUTE_HITS = 3

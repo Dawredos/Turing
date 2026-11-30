@@ -304,4 +304,54 @@
     <string name="sos_friend_alert">🆘 %1$s mengirim SOS!</string>
     <string name="sos_show">Lihat</string>
     <string name="sos_friend_status">🆘 SOS • via %1$s</string>
+
+    <!-- Teman, Chat, Profil -->
+    <string name="nav_friends">Teman</string>
+    <string name="nav_profile">Profil</string>
+    
+    <string name="friends_title">Teman Rider</string>
+    <string name="friends_subtitle">Rider yang pernah terhubung tersimpan otomatis</string>
+    <string name="friends_empty_title">Belum ada teman</string>
+    <string name="friends_empty_message">Rider yang terhubung lewat Interkom atau Radar akan tersimpan di sini.</string>
+    <string name="friend_touring">Touring bareng: %1$d kali</string>
+    <string name="friend_status_online">Online</string>
+    <string name="friend_active_min">Aktif %1$d menit lalu</string>
+    <string name="friend_active_hour">Aktif %1$d jam lalu</string>
+    <string name="friend_active_day">Aktif %1$d hari lalu</string>
+    
+    <string name="chat_hint">Tulis pesan…</string>
+    <string name="chat_send">Kirim</string>
+    <string name="chat_status_pending">Mengirim…</string>
+    <string name="chat_status_sent">Terkirim</string>
+    <string name="chat_channel_name">Pesan Rider</string>
+    <string name="chat_channel_desc">Pesan masuk dari teman rider</string>
+    <string name="chat_reply">Balas</string>
+    <string name="chat_reply_hint">Balas pesan…</string>
+    <string name="chat_me">Saya</string>
+    
+    <string name="profile_title">Profil Rider</string>
+    <string name="profile_emergency_title">Kontak Darurat &amp; Medis</string>
+    <string name="profile_sos1_name">Nama kontak SOS 1</string>
+    <string name="profile_sos1_phone">Nomor SOS 1</string>
+    <string name="profile_sos2_name">Nama kontak SOS 2</string>
+    <string name="profile_sos2_phone">Nomor SOS 2</string>
+    <string name="profile_blood">Golongan darah</string>
+    <string name="profile_medical_notes">Catatan medis (alergi, obat, kondisi)</string>
+    <string name="profile_save">Simpan</string>
+    <string name="profile_saved">Data darurat disimpan</string>
+    <string name="profile_trips_title">Riwayat &amp; Log Perjalanan</string>
+    <string name="profile_trips_empty">Belum ada perjalanan. Aktifkan Pelacakan GPS di tab Peta.</string>
+    <string name="profile_stats_title">Statistik &amp; Pencapaian</string>
+    <string name="stat_distance">Total jarak</string>
+    <string name="stat_trips">Perjalanan</string>
+    <string name="stat_time">Waktu berkendara</string>
+    <string name="stat_top_speed">Kecepatan tertinggi</string>
+    <string name="stat_speed_fmt">%1$d km/jam</string>
+    <string name="trip_row_fmt">%1$s km • %2$s • maks %3$d km/jam</string>
+    <string name="ach_first_trip">Perjalanan Pertama</string>
+    <string name="ach_ten_trips">10 Perjalanan</string>
+    <string name="ach_100km">Klub 100 km</string>
+    <string name="ach_1000km">Klub 1.000 km</string>
+    <string name="ach_first_friend">Punya Teman Touring</string>
+    <string name="ach_squad">Rombongan Besar</string>
 </resources>

@@ -10,18 +10,29 @@ import androidx.activity.addCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.isVisible
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.commit
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.turing.rider.databinding.ActivityMainBinding
+import com.turing.rider.social.AppVisibility
+import com.turing.rider.social.ChatNotifier
+import com.turing.rider.social.ChatRepository
+import com.turing.rider.social.IncomingChat
+import com.turing.rider.ui.friends.ChatSheet
+import com.turing.rider.ui.friends.TemanFragment
 import com.turing.rider.ui.garage.GarageFragment
 import com.turing.rider.ui.intercom.IntercomFragment
 import com.turing.rider.ui.map.MapFragment
+import com.turing.rider.ui.profile.ProfileFragment
 import com.turing.rider.util.PermissionHelper
+import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
 
@@ -29,6 +40,9 @@ class MainActivity : AppCompatActivity() {
 
     /** Tag fragment yang sedang tampil; disimpan agar pulih setelah proses/Activity dibuat ulang. */
     private var currentTag = TAG_MAP
+
+    /** Chat yang harus dibuka setelah Activity kembali RESUMED (dari ketukan notifikasi). */
+    private var pendingChat: Pair<String, String>? = null
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -58,6 +72,7 @@ class MainActivity : AppCompatActivity() {
             addAllFragments()
         } else {
             // Fragment sudah dipulihkan FragmentManager; cukup terapkan ulang mana yang tampil.
+            addMissingFragments()
             showFragment(currentTag)
             binding.bottomNav.selectedItemId = navIdFor(currentTag)
         }
@@ -65,6 +80,33 @@ class MainActivity : AppCompatActivity() {
         setupBottomNav()
         setupBackNavigation()
         requestPermissionsIfNeeded()
+        observeChatBanner()
+        if (savedInstanceState == null) handleChatIntent(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppVisibility.started()
+        ChatRepository.startSync()
+    }
+
+    override fun onStop() {
+        AppVisibility.stopped()
+        super.onStop()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        pendingChat?.let { (id, name) ->
+            pendingChat = null
+            openChat(id, name)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleChatIntent(intent)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -80,18 +122,40 @@ class MainActivity : AppCompatActivity() {
      */
     private fun addAllFragments() {
         val map = MapFragment()
-        val garage = GarageFragment()
-        val intercom = IntercomFragment()
+        val others = listOf(
+            TAG_GARAGE to GarageFragment(),
+            TAG_INTERCOM to IntercomFragment(),
+            TAG_FRIENDS to TemanFragment(),
+            TAG_PROFILE to ProfileFragment()
+        )
         supportFragmentManager.commit {
             setReorderingAllowed(true)
             add(R.id.fragmentContainer, map, TAG_MAP)
-            add(R.id.fragmentContainer, garage, TAG_GARAGE)
-            add(R.id.fragmentContainer, intercom, TAG_INTERCOM)
-            hide(garage)
-            hide(intercom)
             setMaxLifecycle(map, Lifecycle.State.RESUMED)
-            setMaxLifecycle(garage, Lifecycle.State.STARTED)
-            setMaxLifecycle(intercom, Lifecycle.State.STARTED)
+            others.forEach { (tag, f) ->
+                add(R.id.fragmentContainer, f, tag)
+                hide(f)
+                setMaxLifecycle(f, Lifecycle.State.STARTED)
+            }
+        }
+    }
+
+    /** Pemulihan state dari versi lama: tambahkan tab baru yang belum ada. */
+    private fun addMissingFragments() {
+        val fm = supportFragmentManager
+        fm.commit {
+            setReorderingAllowed(true)
+            listOf<Pair<String, () -> Fragment>>(
+                TAG_FRIENDS to { TemanFragment() },
+                TAG_PROFILE to { ProfileFragment() }
+            ).forEach { (tag, make) ->
+                if (fm.findFragmentByTag(tag) == null) {
+                    val f = make()
+                    add(R.id.fragmentContainer, f, tag)
+                    hide(f)
+                    setMaxLifecycle(f, Lifecycle.State.STARTED)
+                }
+            }
         }
     }
 
@@ -101,6 +165,8 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_map -> showFragment(TAG_MAP)
                 R.id.nav_garage -> showFragment(TAG_GARAGE)
                 R.id.nav_intercom -> showFragment(TAG_INTERCOM)
+                R.id.nav_friends -> showFragment(TAG_FRIENDS)
+                R.id.nav_profile -> showFragment(TAG_PROFILE)
                 else -> return@setOnItemSelectedListener false
             }
             true
@@ -130,6 +196,8 @@ class MainActivity : AppCompatActivity() {
     private fun navIdFor(tag: String): Int = when (tag) {
         TAG_GARAGE -> R.id.nav_garage
         TAG_INTERCOM -> R.id.nav_intercom
+        TAG_FRIENDS -> R.id.nav_friends
+        TAG_PROFILE -> R.id.nav_profile
         else -> R.id.nav_map
     }
 
@@ -141,6 +209,57 @@ class MainActivity : AppCompatActivity() {
                 finish()
             }
         }
+    }
+
+    // ---------------------------------------------------------------- banner chat in-app
+
+    private val hideBanner = Runnable {
+        binding.chatBanner.animate()
+            .translationY(-binding.chatBanner.height - 48f)
+            .setDuration(200)
+            .withEndAction { binding.chatBanner.isVisible = false }
+            .start()
+    }
+
+    private fun observeChatBanner() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                ChatRepository.incoming.collect(::showChatBanner)
+            }
+        }
+    }
+
+    private fun showChatBanner(m: IncomingChat) {
+        if (ChatRepository.activeChatId == m.friendId) return
+        with(binding) {
+            bannerTitle.text = m.callsign
+            bannerText.text = m.text
+            chatBanner.setOnClickListener {
+                chatBanner.removeCallbacks(hideBanner)
+                chatBanner.isVisible = false
+                openChat(m.friendId, m.callsign)
+            }
+            chatBanner.removeCallbacks(hideBanner)
+            chatBanner.animate().cancel()
+            if (!chatBanner.isVisible) {
+                chatBanner.isVisible = true
+                chatBanner.translationY = -300f
+            }
+            chatBanner.animate().translationY(0f).setDuration(200).start()
+            chatBanner.postDelayed(hideBanner, 4_000)
+        }
+    }
+
+    private fun openChat(friendId: String, name: String) {
+        binding.bottomNav.selectedItemId = R.id.nav_friends
+        ChatSheet.show(supportFragmentManager, friendId, name)
+    }
+
+    private fun handleChatIntent(i: Intent?) {
+        if (i == null) return
+        val id = i.getStringExtra(ChatNotifier.EXTRA_FRIEND_ID) ?: return
+        pendingChat = id to i.getStringExtra(ChatNotifier.EXTRA_FRIEND_NAME).orEmpty()
+        i.removeExtra(ChatNotifier.EXTRA_FRIEND_ID)
     }
 
     private fun requestPermissionsIfNeeded() {
@@ -175,6 +294,8 @@ class MainActivity : AppCompatActivity() {
         private const val TAG_MAP = "tag_map"
         private const val TAG_GARAGE = "tag_garage"
         private const val TAG_INTERCOM = "tag_intercom"
-        private val ALL_TAGS = listOf(TAG_MAP, TAG_GARAGE, TAG_INTERCOM)
+        private const val TAG_FRIENDS = "tag_friends"
+        private const val TAG_PROFILE = "tag_profile"
+        private val ALL_TAGS = listOf(TAG_MAP, TAG_GARAGE, TAG_INTERCOM, TAG_FRIENDS, TAG_PROFILE)
     }
 }

@@ -20,11 +20,12 @@ import com.google.android.gms.nearby.connection.PayloadCallback
 import com.google.android.gms.nearby.connection.PayloadTransferUpdate
 import com.google.android.gms.nearby.connection.Strategy
 import com.turing.rider.radar.RadarFix
+import com.turing.rider.radar.RiderProfile
 import java.nio.ByteBuffer
 import java.util.UUID
 
 /** Rider lain yang sedang terhubung lewat P2P. */
-data class Peer(val id: String, val name: String)
+data class Peer(val id: String, val name: String, val riderId: String = "")
 
 /**
  * Interkom P2P offline lewat Google Nearby Connections (Strategy.P2P_CLUSTER).
@@ -47,19 +48,22 @@ class NearbyIntercom(
         fun onAudioReceived(peerId: String, pcm: ByteArray)
         fun onLocationReceived(peerId: String, fix: RadarFix)
         fun onError(message: String)
+        fun onChatReceived(peerId: String, json: ByteArray) {}
     }
 
     private val client: ConnectionsClient = Nearby.getConnectionsClient(context.applicationContext)
     private val handler = Handler(Looper.getMainLooper())
 
-    private val localId = UUID.randomUUID().toString().take(8)
-    private val localName = "$localId|${Build.MODEL}"
+    // riderId permanen + callsign, agar rider dikenali lintas sesi (Teman & Chat)
+    private val localId = RiderProfile.riderId.ifBlank { UUID.randomUUID().toString().take(10) }
+    private val localName get() = "$localId|${RiderProfile.name.value}"
 
     private val discovered = HashMap<String, String>()   // endpointId -> endpointName
     private val pending = HashSet<String>()              // sedang proses menyambung
     private val connected = LinkedHashMap<String, Peer>()
 
     @Volatile private var connectedIds: List<String> = emptyList()
+    @Volatile private var peerSnapshot: List<Peer> = emptyList()
     @Volatile private var active = false
     private var advRetry = 0
     private var discRetry = 0
@@ -87,6 +91,7 @@ class NearbyIntercom(
         pending.clear()
         connected.clear()
         connectedIds = emptyList()
+        peerSnapshot = emptyList()
         callback.onPeersChanged(emptyList())
     }
 
@@ -98,6 +103,16 @@ class NearbyIntercom(
         buf[0] = TYPE_AUDIO
         System.arraycopy(pcm, 0, buf, 1, pcm.size)
         client.sendPayload(ids, Payload.fromBytes(buf))
+    }
+
+    /** Kirim chat ke rider yang terhubung langsung. @return false jika rider tidak terhubung via Nearby. */
+    fun sendChat(riderId: String, json: ByteArray): Boolean {
+        val ep = peerSnapshot.firstOrNull { it.riderId == riderId } ?: return false
+        val buf = ByteArray(json.size + 1)
+        buf[0] = TYPE_CHAT
+        System.arraycopy(json, 0, buf, 1, json.size)
+        client.sendPayload(ep.id, Payload.fromBytes(buf))
+        return true
     }
 
     /**
@@ -194,8 +209,11 @@ class NearbyIntercom(
             pending -= endpointId
             if (!active) return
             if (result.status.statusCode == ConnectionsStatusCodes.STATUS_OK) {
-                val name = (discovered[endpointId] ?: endpointId).substringAfter('|')
-                connected[endpointId] = Peer(endpointId, name)
+                val raw = discovered[endpointId] ?: endpointId
+                connected[endpointId] = Peer(
+                    endpointId, raw.substringAfter('|'),
+                    if ('|' in raw) raw.substringBefore('|') else ""
+                )
                 publishPeers()
             } else {
                 scheduleReconnect(endpointId)
@@ -216,6 +234,7 @@ class NearbyIntercom(
             if (bytes.isEmpty()) return
             when (bytes[0]) {
                 TYPE_AUDIO -> callback.onAudioReceived(endpointId, bytes.copyOfRange(1, bytes.size))
+                TYPE_CHAT -> callback.onChatReceived(endpointId, bytes.copyOfRange(1, bytes.size))
                 TYPE_LOCATION, TYPE_LOCATION_SOS -> if (bytes.size >= LOCATION_FIXED_SIZE) {
                     val bb = ByteBuffer.wrap(bytes, 1, bytes.size - 1)
                     val lat = bb.double
@@ -241,7 +260,8 @@ class NearbyIntercom(
 
     private fun publishPeers() {
         connectedIds = connected.keys.toList()
-        callback.onPeersChanged(connected.values.toList())
+        peerSnapshot = connected.values.toList()
+        callback.onPeersChanged(peerSnapshot)
     }
 
     // ---------------------------------------------------------------- util
@@ -260,6 +280,7 @@ class NearbyIntercom(
         const val SERVICE_ID = "com.turing.rider.intercom"
         const val TYPE_AUDIO: Byte = 1
         const val TYPE_LOCATION: Byte = 2
+        const val TYPE_CHAT: Byte = 4
         const val TYPE_LOCATION_SOS: Byte = 3 // layout sama dengan TYPE_LOCATION
         const val LOCATION_FIXED_SIZE = 1 + 8 + 8 + 4 + 4 + 4 + 1 // jenis + lat + lon + arah + kecepatan + warna + panjang nama
         const val MAX_NAME_BYTES = 48

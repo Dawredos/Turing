@@ -85,5 +85,8 @@
             android:name=".service.MusicService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+        <receiver
+            android:name=".social.ChatReplyReceiver"
+            android:exported="false" />
     </application>
 </manifest>

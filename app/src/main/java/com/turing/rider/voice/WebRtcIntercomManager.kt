@@ -534,7 +534,7 @@ class WebRtcIntercomManager(
     private fun notifyPeers() {
         val now = links.values
             .filter { it.state == PeerConnection.PeerConnectionState.CONNECTED }
-            .map { Peer("net:${it.peerId}", it.name) }
+            .map { Peer("net:${it.peerId}", it.name, it.peerId) }
             .sortedBy { it.id }
         if (now != lastPeers) {
             lastPeers = now

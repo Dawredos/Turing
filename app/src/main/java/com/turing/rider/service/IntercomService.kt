@@ -24,6 +24,10 @@ import com.turing.rider.radar.RadarConfig
 import com.turing.rider.radar.RadarFix
 import com.turing.rider.radar.RadarHub
 import com.turing.rider.radar.RiderProfile
+import com.turing.rider.social.AppVisibility
+import com.turing.rider.social.ChatNotifier
+import com.turing.rider.social.ChatRepository
+import com.turing.rider.social.FriendRepository
 import com.turing.rider.voice.WebRtcIntercomManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +67,7 @@ class IntercomService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannel()
+        ChatNotifier.ensureChannel(this)
 
         engine = AudioEngine(this, object : AudioEngine.Listener {
             override fun onCapturedFrame(pcm: ByteArray) {
@@ -77,17 +82,22 @@ class IntercomService : Service() {
         })
 
         nearby = NearbyIntercom(this, object : NearbyIntercom.Callback {
-            private var known = emptySet<String>()
+            private var known = emptyMap<String, Peer>()
 
             override fun onPeersChanged(peers: List<Peer>) {
-                val now = peers.map { it.id }.toSet()
-                (known - now).forEach {
-                    engine.removePeer(it)
-                    RadarHub.removePeer(it)
+                val now = peers.associateBy { it.id }
+                (known.keys - now.keys).forEach { id ->
+                    engine.removePeer(id)
+                    RadarHub.removePeer(id)
+                    known[id]?.riderId?.takeIf { it.isNotBlank() }
+                        ?.let { FriendRepository.touchSeen(it, System.currentTimeMillis()) }
                 }
+                peers.forEach { if (it.riderId.isNotBlank()) FriendRepository.onPaired(it.riderId, it.name) }
                 known = now
                 IntercomStateHolder.update { copy(peers = peers) }
             }
+
+            override fun onChatReceived(peerId: String, json: ByteArray) = ChatRepository.onNearbyPacket(json)
 
             override fun onAudioReceived(peerId: String, pcm: ByteArray) = engine.playFrame(peerId, pcm)
 
@@ -116,6 +126,7 @@ class IntercomService : Service() {
     override fun onDestroy() {
         // Jaring pengaman jika sistem menghancurkan service tanpa lewat shutdown().
         RadarHub.setSender(null)
+        ChatRepository.nearbySend = null
         if (!stopping) {
             webrtc?.stop()
             webrtc = null
@@ -143,6 +154,7 @@ class IntercomService : Service() {
 
         acquireWakeLock()
         IntercomStateHolder.update { copy(status = IntercomStatus.STARTING, error = null) }
+        ChatRepository.startSync()
 
         scope.launch {
             val internet = IntercomStateHolder.state.value.transport == IntercomTransport.INTERNET
@@ -158,6 +170,7 @@ class IntercomService : Service() {
                     nearby.start()
                     // Radar Rombongan (Mode Offline) memakai koneksi P2P yang sama untuk berbagi posisi
                     RadarHub.setSender { fix -> nearby.broadcastLocation(fix) }
+                    ChatRepository.nearbySend = { rid, bytes -> nearby.sendChat(rid, bytes) }
                 }
                 IntercomTransport.INTERNET -> {
                     if (!startInternetVoice()) {
@@ -175,6 +188,7 @@ class IntercomService : Service() {
         stopping = true
         IntercomStateHolder.update { copy(status = IntercomStatus.STOPPING) }
         RadarHub.setSender(null)
+        ChatRepository.nearbySend = null
         webrtc?.stop()
         webrtc = null
         nearby.stop() // putuskan semua koneksi P2P & hentikan radio
@@ -214,6 +228,7 @@ class IntercomService : Service() {
                 }
 
                 override fun onPeersChanged(peers: List<Peer>) {
+                    peers.forEach { if (it.riderId.isNotBlank()) FriendRepository.onPaired(it.riderId, it.name) }
                     IntercomStateHolder.update { copy(peers = peers) }
                 }
 
@@ -259,6 +274,14 @@ class IntercomService : Service() {
     /** Terapkan mute/boost dari state ke engine, dan perbarui notifikasi saat state berubah. */
     private fun observeState() {
         val state = IntercomStateHolder.state
+
+        // Notifikasi chat hanya saat app di latar belakang/terkunci; saat tampil, banner ditangani MainActivity
+        scope.launch {
+            ChatRepository.incoming.collect { m ->
+                if (AppVisibility.isForeground) return@collect
+                ChatNotifier.show(this@IntercomService, m.friendId, m.callsign, ChatRepository.unread(m.friendId))
+            }
+        }
 
         scope.launch {
             state.map { it.muted }.distinctUntilChanged().collect {

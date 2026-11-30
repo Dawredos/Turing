@@ -1,40 +1,21 @@
-MyTuring - Pendamping Rider Motor 🏍️
+# MyTuring - Pendamping Rider Motor
 
-Dibuat oleh: Dawdaw Developer
+Lihat `README_MYTURING.md` untuk perubahan v1.1 (splash, navigasi, radar, musik, slider volume) dan cara mengganti logo.
 
-Aplikasi Android berbasis Kotlin yang dirancang khusus untuk pengendara motor, dilengkapi fitur navigasi, interkom real-time, radar sesama rider, pemutar musik sinkronisasi, info cuaca, hingga mode SOS darurat.
+Task 1 & 2: setup proyek, izin, shell UI, navigasi bawah, 3 fragment kerangka.
 
-🚀 Panduan Memulai Cepat
-Buka folder proyek ini menggunakan Android Studio (versi Ladybug atau yang lebih baru).
-Pastikan proyek menggunakan JDK 17.
-Lakukan Sync Project with Gradle Files.
-Jalankan aplikasi ke emulator atau perangkat Android fisik.
+Buka folder ini di Android Studio (Ladybug atau lebih baru), JDK 17, lalu Sync Gradle.
+Task berikutnya: 3 (Garasi/Room), 4 (Peta/GPS), 5 (Audio), 6 (Interkom P2P + Service).
 
-🛠️ Ringkasan Fitur & Arsitektur Utama
+## Modul audio (Task 5)
+`audio/AudioEngine` - full-duplex: AudioRecord (VOICE_COMMUNICATION + AEC + NoiseSuppressor) dan
+AudioTrack (USAGE_MEDIA) + LoudnessEnhancer. Format: PCM 16-bit mono 16 kHz, frame 20 ms (640 byte).
+Dipasang ke Nearby Connections + IntercomService di Task 6.
 
-1. Navigasi, Peta & Cuaca (MapFragment & MapViewModel)
-Peta Interaktif: Menampilkan penanda (marker) posisi rider secara langsung.
-Pencarian Rute: Menggunakan integrasi layanan OSRM dan Nominatim.
-Mode SOS Darurat: Tombol cepat untuk mengirimkan koordinat GPS dan status darurat ke rider lain secara real-time di peta.
-Info Cuaca: Memberikan peringatan kondisi cuaca di jalur perjalanan berdasarkan koordinat GPS aktif.
-
-2. Modul Audio & Interkom (AudioEngine, NearbyIntercom, IntercomService)
-
-Full-Duplex Audio: Menggunakan AudioRecord (dengan Acoustic Echo Canceler & Noise Suppressor) dan AudioTrack + LoudnessEnhancer (format PCM 16-bit mono 16 kHz, frame 20 ms / 640 byte).
-P2P Cluster: Memanfaatkan Google Nearby Connections (Strategy.P2P_CLUSTER) untuk komunikasi antar-rider tanpa internet seluler, dilengkapi tie-break ID untuk mencegah tabrakan koneksi.
-Foreground Service: Berjalan stabil di latar belakang lengkap dengan Wake Lock serta kontrol notifikasi cepat (Bisukan/Matikan).
-
-3. Radar & Profil Rider (InternetRadarClient, RadarHub, RiderProfile)
-Memantau posisi, jarak, dan status sesama anggota grup touring secara langsung di peta.
-
-5. Media & Pemutar Musik (MusicService)
-Pemutar musik latar belakang dengan dukungan sinkronisasi pemutaran file lokal antar-perangkat berbasis timestamp agar terdengar serentak tanpa delay besar.
-
-6. Riwayat Perjalanan & Pengaturan
-Pencatatan riwayat rute, total jarak, dan durasi perjalanan menggunakan penyimpanan lokal Room Database, serta pengaturan preferensi aplikasi via DataStore/SharedPreferences.
-
-📌 Catatan Rilis & Dokumentasi
-Lihat file README_MYTURING.md untuk detail perubahan versi v1.1 (splash screen, navigasi, radar, musik, pengatur volume) serta panduan mengganti aset logo aplikasi.
-Konfigurasi otomatis CI/CD menggunakan GitHub Actions dan Codemagic sudah disiapkan di dalam proyek.
-
-© 2026 Dawdaw Developer. All Rights Reserved.
+## Interkom P2P + Service (Task 6)
+- `p2p/NearbyIntercom` - Nearby Connections `Strategy.P2P_CLUSTER`, advertise + discover bersamaan, auto-terima koneksi,
+  audio dikirim sebagai Payload BYTES (1 frame 20 ms). Tie-break ID mencegah tabrakan requestConnection.
+- `service/IntercomService` - foreground service (microphone|connectedDevice) + wake lock; menjalankan AudioEngine + Nearby.
+  Notifikasi punya aksi Bisukan/Matikan.
+- `service/IntercomState` - state bersama (status, rider, mute, boost, efek, galat) untuk UI.
+- `IntercomFragment` - saklar utama ON/OFF (minta izin, start/stop service, putuskan P2P), bisukan mikrofon, penguat volume, status filter suara.

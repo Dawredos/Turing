@@ -1,6 +1,7 @@
 package com.turing.rider.radar
 
 import com.turing.rider.navigation.RoutingConfig
+import com.turing.rider.social.ChatPacket
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -17,6 +18,8 @@ class InternetRadarClient(baseUrl: String) {
     private val base = baseUrl.trim().trimEnd('/')
 
     val isConfigured: Boolean get() = base.startsWith("https://")
+
+    @Volatile private var clockOffsetMs = 0L // jam server - jam ponsel
 
     @Throws(IOException::class)
     fun push(room: String, riderId: String, name: String, color: Int, fix: RadarFix) {
@@ -66,6 +69,44 @@ class InternetRadarClient(baseUrl: String) {
         request("DELETE", "$base/rooms/$room/$riderId.json?print=silent", null)
     }
 
+    /** Detak kehadiran memakai waktu server Firebase, jadi bebas selisih jam antar-ponsel. */
+    @Throws(IOException::class)
+    fun beat(riderId: String, name: String) {
+        val body = JSONObject().put("n", name).put("t", JSONObject().put(".sv", "timestamp")).toString()
+        request("PUT", "$base/presence/$riderId.json?print=silent", body)
+    }
+
+    /** @return riderId -> waktu terakhir terlihat (jam ponsel ini). */
+    @Throws(IOException::class)
+    fun presence(ids: List<String>): Map<String, Long> {
+        val out = HashMap<String, Long>()
+        for (id in ids) {
+            val t = request("GET", "$base/presence/$id/t.json", null).trim().toLongOrNull() ?: continue
+            out[id] = t - clockOffsetMs
+        }
+        return out
+    }
+
+    @Throws(IOException::class)
+    fun sendChat(to: String, p: ChatPacket) {
+        request("PUT", "$base/chats/$to/${p.id}.json?print=silent", p.toJson())
+    }
+
+    @Throws(IOException::class)
+    fun fetchInbox(me: String): List<ChatPacket> {
+        val text = request("GET", "$base/chats/$me.json", null).trim()
+        if (text.isEmpty() || text == "null") return emptyList()
+        val root = JSONObject(text)
+        return root.keys().asSequence()
+            .mapNotNull { k -> root.optJSONObject(k)?.let { ChatPacket.parse(it.toString()) } }
+            .sortedBy { it.ts }.toList()
+    }
+
+    @Throws(IOException::class)
+    fun ackChat(me: String, ids: List<String>) {
+        ids.forEach { request("DELETE", "$base/chats/$me/$it.json?print=silent", null) }
+    }
+
     private fun request(method: String, url: String, body: String?): String {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = method
@@ -80,6 +121,7 @@ class InternetRadarClient(baseUrl: String) {
         try {
             if (body != null) conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
+            conn.getHeaderFieldDate("Date", 0L).takeIf { it > 0 }?.let { clockOffsetMs = it - System.currentTimeMillis() }
             if (code !in 200..299) throw IOException("HTTP $code")
             return conn.inputStream.bufferedReader().use { it.readText() }
         } finally {
