@@ -281,6 +281,19 @@
     <string name="intercom_net_connected">Tersambung • suara langsung P2P, terenkripsi</string>
     <string name="intercom_notif_net_connecting">Menyambung ke rombongan…</string>
 
+    <!-- Musik: perpustakaan & mode putar -->
+    <string name="music_library">Daftar lagu</string>
+    <string name="music_library_title">Daftar lagu (%1$d)</string>
+    <string name="music_library_clear">Kosongkan</string>
+    <string name="music_added">%1$d lagu ditambahkan</string>
+    <string name="music_mode_repeat_one">Mode: ulangi satu lagu</string>
+    <string name="music_mode_auto_next">Mode: lanjut otomatis (ulangi semua)</string>
+    <string name="music_mode_short_one">Ulang 1 lagu</string>
+    <string name="music_mode_short_next">Lanjut otomatis</string>
+
+    <!-- Splash -->
+    <string name="splash_copyright">© 2026 Adam Winatra (Dawdaw Developer)</string>
+
     <!-- SOS -->
     <string name="sos_button">SOS</string>
     <string name="sos_active">SOS AKTIF</string>

@@ -106,6 +106,10 @@ class MusicService : Service() {
                 publishPosition()
             }
         }
+        // Mode putar berubah saat lagu berjalan: terapkan ulang ke pemutar aktif
+        scope.launch {
+            MusicStateHolder.state.map { it.playbackMode }.distinctUntilChanged().collect { applyLooping() }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -155,6 +159,7 @@ class MusicService : Service() {
             mp.setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
             mp.setDataSource(applicationContext, Uri.parse(queue[index].uri))
             mp.setVolume(duckFactor, duckFactor)
+            mp.isLooping = MusicStateHolder.state.value.playbackMode == PlaybackMode.REPEAT_ONE // gapless
             mp.setOnPreparedListener { p ->
                 prepared = true
                 MusicStateHolder.update { copy(durationMs = p.duration) }
@@ -166,7 +171,7 @@ class MusicService : Service() {
                     MusicStateHolder.setError(getString(R.string.music_error_focus))
                 }
             }
-            mp.setOnCompletionListener { skip(+1) } // ulangi seluruh daftar lagu
+            mp.setOnCompletionListener { onTrackCompleted() }
             mp.setOnErrorListener { _, _, _ ->
                 onPlayerError()
                 true
@@ -180,6 +185,34 @@ class MusicService : Service() {
             onPlayerError()
         }
         refreshNotification()
+    }
+
+    private fun applyLooping() {
+        val p = player ?: return
+        try {
+            p.isLooping = MusicStateHolder.state.value.playbackMode == PlaybackMode.REPEAT_ONE
+        } catch (_: IllegalStateException) { }
+    }
+
+    /** Dipanggil saat lagu selesai (tidak terpanggil bila isLooping aktif). */
+    private fun onTrackCompleted() {
+        when (MusicStateHolder.state.value.playbackMode) {
+            PlaybackMode.REPEAT_ONE -> restartCurrent()
+            PlaybackMode.AUTO_NEXT -> skip(+1)
+        }
+    }
+
+    /** Cadangan Repeat One: putar ulang lagu yang sama dari awal tanpa prepare ulang. */
+    private fun restartCurrent() {
+        val p = player ?: return
+        try {
+            p.seekTo(0)
+            p.start()
+            MusicStateHolder.update { copy(positionMs = 0) }
+            setPlaying(true)
+        } catch (_: IllegalStateException) {
+            onPlayerError()
+        }
     }
 
     private fun togglePlay() {

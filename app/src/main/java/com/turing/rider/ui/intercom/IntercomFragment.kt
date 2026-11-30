@@ -15,6 +15,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.slider.Slider
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.turing.rider.R
 import com.turing.rider.audio.BoostScale
@@ -25,6 +26,7 @@ import com.turing.rider.service.IntercomStateHolder
 import com.turing.rider.service.IntercomStatus
 import com.turing.rider.service.IntercomTransport
 import com.turing.rider.service.MusicService
+import com.turing.rider.service.PlaybackMode
 import com.turing.rider.service.MusicState
 import com.turing.rider.service.MusicStateHolder
 import com.turing.rider.service.Track
@@ -56,8 +58,11 @@ class IntercomFragment : Fragment() {
                 } catch (_: SecurityException) { /* tetap coba putar; izin sementara masih berlaku */ }
                 Track(uri.toString(), displayName(uri))
             }
-            MusicStateHolder.setQueue(tracks)
-            MusicService.playIndex(requireContext(), 0)
+            // Tambah ke perpustakaan; jika belum ada yang diputar, mulai dari lagu baru pertama
+            val before = MusicStateHolder.state.value
+            val added = MusicStateHolder.addTracks(tracks)
+            if (added > 0 && !before.active) MusicService.playIndex(requireContext(), before.queue.size)
+            Snackbar.make(binding.root, getString(R.string.music_added, added), Snackbar.LENGTH_SHORT).show()
         }
 
     private val permissionLauncher =
@@ -149,6 +154,8 @@ class IntercomFragment : Fragment() {
     private fun setupMusic() {
         val ctx = requireContext()
         binding.btnPickMusic.setOnClickListener { musicPicker.launch(arrayOf("audio/*")) }
+        binding.btnLibrary.setOnClickListener { showLibrary() }
+        binding.btnPlaybackMode.setOnClickListener { MusicStateHolder.togglePlaybackMode() }
         binding.btnPlayPause.setOnClickListener {
             val m = MusicStateHolder.state.value
             when {
@@ -182,6 +189,9 @@ class IntercomFragment : Fragment() {
             getString(R.string.music_pick_hint)
         } else {
             var info = getString(R.string.music_position_in_queue, m.index + 1, m.queue.size)
+            info += " • " + getString(
+                if (m.playbackMode == PlaybackMode.REPEAT_ONE) R.string.music_mode_short_one else R.string.music_mode_short_next
+            )
             if (m.ducked) info += " • " + getString(R.string.music_ducked)
             info
         }
@@ -189,6 +199,10 @@ class IntercomFragment : Fragment() {
         binding.btnPlayPause.contentDescription =
             getString(if (m.playing) R.string.music_pause else R.string.music_play)
         binding.switchDucking.isChecked = m.duckingEnabled
+        val repeatOne = m.playbackMode == PlaybackMode.REPEAT_ONE
+        binding.btnPlaybackMode.setIconResource(if (repeatOne) R.drawable.ic_repeat_one else R.drawable.ic_repeat)
+        binding.btnPlaybackMode.contentDescription =
+            getString(if (repeatOne) R.string.music_mode_repeat_one else R.string.music_mode_auto_next)
 
         if (!seeking) {
             setSeek(m.positionMs, m.durationMs)
@@ -200,6 +214,28 @@ class IntercomFragment : Fragment() {
             Snackbar.make(binding.root, it, Snackbar.LENGTH_LONG).show()
             MusicStateHolder.clearError()
         }
+    }
+
+    /** Perpustakaan: daftar lagu yang dimuat; ketuk untuk memutar, tombol untuk menambah/mengosongkan. */
+    private fun showLibrary() {
+        val m = MusicStateHolder.state.value
+        if (m.queue.isEmpty()) {
+            musicPicker.launch(arrayOf("audio/*"))
+            return
+        }
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(getString(R.string.music_library_title, m.queue.size))
+            .setSingleChoiceItems(m.queue.map { it.title }.toTypedArray(), m.index) { d, i ->
+                MusicService.playIndex(requireContext(), i)
+                d.dismiss()
+            }
+            .setPositiveButton(R.string.music_pick) { _, _ -> musicPicker.launch(arrayOf("audio/*")) }
+            .setNeutralButton(R.string.music_library_clear) { _, _ ->
+                if (MusicStateHolder.state.value.active) MusicService.stop(requireContext())
+                MusicStateHolder.clearQueue()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     /** Urutan set valueTo/value dijaga agar nilai tidak pernah di luar rentang (Slider akan crash). */

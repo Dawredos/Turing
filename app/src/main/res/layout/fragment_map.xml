@@ -156,6 +156,8 @@
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
         android:clipChildren="false"
+        android:clipToPadding="false"
+        android:elevation="24dp"
         android:orientation="vertical"
         android:paddingStart="12dp"
         android:paddingTop="0dp"
@@ -445,6 +447,7 @@
 
         <!-- Tombol kontrol -->
         <LinearLayout
+            android:id="@+id/layoutControls"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="end|center_vertical"

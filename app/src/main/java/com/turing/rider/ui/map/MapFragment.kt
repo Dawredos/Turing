@@ -28,6 +28,7 @@ import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.LinearLayout
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import androidx.core.view.isVisible
@@ -147,7 +148,7 @@ class MapFragment : Fragment() {
             if (PermissionHelper.intercomMissing(requireContext()).isEmpty()) {
                 IntercomService.start(requireContext())
             } else {
-                Snackbar.make(binding.root, R.string.intercom_permission_needed, Snackbar.LENGTH_LONG).show()
+                snack(R.string.intercom_permission_needed, Snackbar.LENGTH_LONG).show()
             }
         }
 
@@ -305,9 +306,39 @@ class MapFragment : Fragment() {
     /** Naikkan kartu/tombol mengambang sehingga selalu berada tepat di atas dok bawah. */
     private fun updateAboveSheet() {
         val b = _binding ?: return
-        val visible = (b.mapRoot.height - b.bottomSheet.top).coerceAtLeast(0)
-        b.aboveSheet.translationY = -visible.toFloat()
+        val rootH = b.mapRoot.height
+        if (rootH <= 0) return
+        val sheetVisible = when {
+            sheetBehavior.state == BottomSheetBehavior.STATE_HIDDEN -> 0
+            b.bottomSheet.height <= 0 || !b.bottomSheet.isLaidOut -> sheetBehavior.peekHeight
+            else -> rootH - b.bottomSheet.top
+        }
+        // Jangan pernah keluar layar: batas angkat = ruang kosong di atas tinggi aboveSheet
+        val maxLift = (rootH - b.aboveSheet.height).coerceAtLeast(0)
+        b.aboveSheet.translationY = -sheetVisible.coerceIn(0, maxLift).toFloat()
     }
+
+    /** Tombol Sembunyikan/SOS/Lokasiku tidak boleh hilang oleh mode fokus, relayout, atau kembali dari tab lain. */
+    private fun ensureControlsVisible() {
+        val b = _binding ?: return
+        b.aboveSheet.isVisible = true
+        b.aboveSheet.alpha = 1f
+        b.layoutControls.isVisible = true
+        listOf(b.fabSos, b.btnFocus, b.fabRecenter).forEach { v ->
+            v.isVisible = true
+            v.alpha = 1f
+            v.translationX = 0f
+            v.translationY = 0f
+        }
+        updateAboveSheet()
+    }
+
+    /** Snackbar selalu di atas tombol kontrol (tidak menutupinya). */
+    private fun snack(text: CharSequence, duration: Int = Snackbar.LENGTH_LONG): Snackbar =
+        Snackbar.make(binding.root, text, duration).also { it.setAnchorView(binding.aboveSheet) }
+
+    private fun snack(@StringRes res: Int, duration: Int = Snackbar.LENGTH_LONG): Snackbar =
+        snack(getString(res), duration)
 
     private fun setSearchExpanded(expand: Boolean) {
         searchExpanded = expand
@@ -343,7 +374,7 @@ class MapFragment : Fragment() {
             getString(if (on) R.string.panel_unfocus else R.string.panel_focus)
         renderNav(viewModel.nav.value)
         renderFriendCard()
-        updateAboveSheet()
+        ensureControlsVisible() // mode fokus hanya menyembunyikan panel, bukan tombol kontrol
     }
 
     // ---------------------------------------------------------------- pencarian & pilih tujuan
@@ -486,7 +517,7 @@ class MapFragment : Fragment() {
             NavStatus.ERROR -> {
                 b.cardNav.isVisible = false
                 clearRoute()
-                n.message?.let { Snackbar.make(b.root, it, Snackbar.LENGTH_LONG).show() }
+                n.message?.let { snack(it, Snackbar.LENGTH_LONG).show() }
                 viewModel.consumeNavError()
             }
         }
@@ -558,7 +589,7 @@ class MapFragment : Fragment() {
     private fun setupSos() {
         binding.fabSos.setOnClickListener {
             if (viewModel.radar.value.sosActive) confirmCancelSos()
-            else Snackbar.make(binding.root, R.string.sos_hold_hint, Snackbar.LENGTH_SHORT).show()
+            else snack(R.string.sos_hold_hint, Snackbar.LENGTH_SHORT).show()
         }
         binding.fabSos.setOnLongClickListener { activateSos(); true } // tahan = cegah salah tekan
     }
@@ -584,15 +615,19 @@ class MapFragment : Fragment() {
         val b = binding
         val red = ContextCompat.getColor(requireContext(), R.color.turing_error)
         val white = ContextCompat.getColor(requireContext(), R.color.white)
-        b.fabSos.setText(if (r.sosActive) R.string.sos_active else R.string.sos_button)
-        b.fabSos.backgroundTintList = ColorStateList.valueOf(if (r.sosActive) red else white)
-        b.fabSos.setTextColor(if (r.sosActive) white else red)
+        // Hanya diubah saat status SOS berganti (hindari relayout tombol tiap emisi state)
+        if (b.fabSos.tag != r.sosActive) {
+            b.fabSos.tag = r.sosActive
+            b.fabSos.setText(if (r.sosActive) R.string.sos_active else R.string.sos_button)
+            b.fabSos.backgroundTintList = ColorStateList.valueOf(if (r.sosActive) red else white)
+            b.fabSos.setTextColor(if (r.sosActive) white else red)
+        }
 
         // Peringatan SOS dari teman (sekali per teman per sesi SOS)
         val sosIds = r.friends.filter { it.sos }.map { it.id }.toSet()
         r.friends.filter { it.sos && sosAlerted.add(it.id) }.forEach { f ->
             b.root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            Snackbar.make(b.root, getString(R.string.sos_friend_alert, f.name), Snackbar.LENGTH_LONG)
+            snack(getString(R.string.sos_friend_alert, f.name), Snackbar.LENGTH_LONG)
                 .setAction(R.string.sos_show) { selectFriend(f.id) }.show()
         }
         sosAlerted.retainAll(sosIds)
@@ -617,7 +652,7 @@ class MapFragment : Fragment() {
         val s = IntercomStateHolder.state.value
         // Mode Offline butuh koneksi P2P; interkom yang sedang memakai Internet tidak membukanya
         if (s.status == IntercomStatus.ACTIVE && s.transport == IntercomTransport.INTERNET) {
-            Snackbar.make(binding.root, R.string.radar_need_p2p_intercom, Snackbar.LENGTH_LONG).show()
+            snack(R.string.radar_need_p2p_intercom, Snackbar.LENGTH_LONG).show()
             return
         }
         MaterialAlertDialogBuilder(requireContext())
@@ -681,7 +716,7 @@ class MapFragment : Fragment() {
             .setView(content)
             .setPositiveButton(R.string.radar_room_save) { _, _ ->
                 if (!RiderProfile.setProfile(nameEdit.text.toString(), selected)) {
-                    Snackbar.make(binding.root, R.string.radar_profile_invalid, Snackbar.LENGTH_LONG).show()
+                    snack(R.string.radar_profile_invalid, Snackbar.LENGTH_LONG).show()
                 }
             }
             .setNegativeButton(R.string.action_cancel, null)
@@ -990,7 +1025,7 @@ class MapFragment : Fragment() {
                 if (l != null) {
                     b.mapView.controller.animateTo(GeoPoint(l.latitude, l.longitude), 17.0, 400L)
                 } else {
-                    Snackbar.make(b.root, R.string.map_no_location, Snackbar.LENGTH_LONG).show()
+                    snack(R.string.map_no_location, Snackbar.LENGTH_LONG).show()
                 }
             }
         }
@@ -1037,7 +1072,7 @@ class MapFragment : Fragment() {
 
     private fun showPermissionDenied() {
         setSwitchSilently(binding.switchGps, false, switchListener)
-        Snackbar.make(binding.root, R.string.map_permission_needed, Snackbar.LENGTH_LONG)
+        snack(R.string.map_permission_needed, Snackbar.LENGTH_LONG)
             .setAction(R.string.action_settings) {
                 startActivity(
                     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
@@ -1053,6 +1088,12 @@ class MapFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         binding.mapView.onResume()
+        ensureControlsVisible()
+    }
+
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (!hidden) _binding?.root?.post { ensureControlsVisible() }
     }
 
     override fun onPause() {
