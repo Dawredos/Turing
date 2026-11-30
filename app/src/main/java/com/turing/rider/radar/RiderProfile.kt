@@ -3,6 +3,7 @@ package com.turing.rider.radar
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
+import com.turing.rider.voice.AudioQualityMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,6 +25,9 @@ object RiderProfile {
     private const val KEY_COLOR = "marker_color"
     private const val KEY_ROOM = "room_code"
     private const val KEY_INTERNET_INTERCOM = "internet_intercom"
+    private const val KEY_AUDIO_MODE = "audio_quality_mode"
+    private const val SHORT_PREFIX = "TUR"
+    private const val SHORT_LEN = 5
     private const val MAX_NAME = 24
     private const val ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // tanpa 0/O dan 1/I
 
@@ -45,6 +49,9 @@ object RiderProfile {
     private val _internetIntercom = MutableStateFlow(false)
     val internetIntercom: StateFlow<Boolean> = _internetIntercom.asStateFlow()
 
+    private val _audioMode = MutableStateFlow(AudioQualityMode.DEFAULT)
+    val audioMode: StateFlow<AudioQualityMode> = _audioMode.asStateFlow()
+
     @Synchronized
     fun init(context: Context) {
         if (prefs != null) return
@@ -65,6 +72,7 @@ object RiderProfile {
             ?: randomRoom().also { p.edit().putString(KEY_ROOM, it).apply() }
 
         _internetIntercom.value = p.getBoolean(KEY_INTERNET_INTERCOM, false)
+        _audioMode.value = AudioQualityMode.fromKey(p.getString(KEY_AUDIO_MODE, null))
     }
 
     /** @return false jika [rawName] kosong setelah dibersihkan. */
@@ -88,6 +96,23 @@ object RiderProfile {
         prefs?.edit()?.putBoolean(KEY_INTERNET_INTERCOM, on)?.apply()
         _internetIntercom.value = on
     }
+
+    fun setAudioMode(mode: AudioQualityMode) {
+        prefs?.edit()?.putString(KEY_AUDIO_MODE, mode.key)?.apply()
+        _audioMode.value = mode
+    }
+
+    /** Kode pendek untuk Interkom Internet, mis. `TUR-K7M2Q` (tersimpan sebagai `TURK7M2Q`). */
+    fun shortRoomCode(): String {
+        val rnd = SecureRandom()
+        return SHORT_PREFIX + buildString { repeat(SHORT_LEN) { append(ROOM_ALPHABET[rnd.nextInt(ROOM_ALPHABET.length)]) } }
+    }
+
+    /** Tampilan kode: kode pendek diberi tanda hubung (`TUR-K7M2Q`), kode lain apa adanya. */
+    fun formatRoom(code: String): String =
+        if (code.length == SHORT_PREFIX.length + SHORT_LEN && code.startsWith(SHORT_PREFIX))
+            SHORT_PREFIX + "-" + code.substring(SHORT_PREFIX.length)
+        else code
 
     fun randomRoom(): String {
         val rnd = SecureRandom()

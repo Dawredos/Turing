@@ -13,6 +13,15 @@ package com.turing.rider.radar
 object RadarConfig {
     const val FIREBASE_DB_URL = "https://myturing-a040e-default-rtdb.asia-southeast1.firebasedatabase.app/"
 
+    /**
+     * Dipakai Firebase SDK (chat Realtime Database + persistence offline) tanpa google-services.json.
+     * Ganti FIREBASE_APP_ID dengan "App ID" aplikasi Android di Firebase Console -> Project settings
+     * (format 1:1234567890:android:abcdef...). FIREBASE_API_KEY boleh kosong untuk database tanpa Auth.
+     * Jika Anda memasang google-services.json + plugin com.google.gms.google-services, nilai ini diabaikan.
+     */
+    const val FIREBASE_APP_ID = "1:000000000000:android:0000000000000000"
+    const val FIREBASE_API_KEY = ""
+
     /** Jeda sinkronisasi Mode Internet (kirim posisi + ambil posisi teman). 10-15 detik hemat kuota. */
     const val INTERNET_SYNC_INTERVAL_MS = 12_000L
 

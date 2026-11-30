@@ -207,11 +207,13 @@
     <string name="radar_server_missing">Server rombongan belum diatur. Isi FIREBASE_DB_URL di RadarConfig.kt.</string>
     <string name="radar_net_error">Koneksi bermasalah, mencoba lagi…</string>
     <string name="radar_room_button">Kode: %1$s</string>
-    <string name="radar_room_title">Kode Rombongan</string>
-    <string name="radar_room_message">Semua teman harus memakai kode yang sama (6–20 huruf atau angka). Jaga kerahasiaan kode ini.</string>
-    <string name="radar_room_hint">Kode rombongan</string>
-    <string name="radar_room_save">Simpan</string>
-    <string name="radar_room_random">Acak</string>
+    <string name="radar_room_title">Kode Ruang</string>
+    <string name="radar_room_message">Rider A: tekan Buat Kode lalu bagikan kodenya (mis. TUR-K7M2Q). Rider B: ketik kode itu lalu tekan Gabung. Kode 6–20 huruf atau angka; jaga kerahasiaannya.</string>
+    <string name="radar_room_hint">TUR-XXXXX</string>
+    <string name="radar_room_save">Gabung</string>
+    <string name="radar_room_random">Buat Kode</string>
+    <string name="room_created">Kode %1$s dibuat dan disalin. Bagikan ke teman, lalu mereka tekan Gabung.</string>
+    <string name="room_joined">Bergabung ke ruang %1$s</string>
     <string name="radar_room_invalid">Kode harus 6–20 huruf atau angka.</string>
 
     <!-- Slider volume -->
@@ -279,6 +281,19 @@
     <string name="intercom_net_idle">Siap tersambung ke rombongan saat Interkom dinyalakan.</string>
     <string name="intercom_net_connecting">Menyambung ke rombongan…</string>
     <string name="intercom_net_connected">Tersambung • suara langsung P2P, terenkripsi</string>
+    <string name="intercom_net_waiting">Tersambung ke ruang • menunggu rider lain bergabung</string>
+    <string name="intercom_net_failed">Gagal tersambung. Periksa internet dan pastikan kode ruang sama, lalu coba lagi.</string>
+    <string name="intercom_net_failed_short">Gagal tersambung</string>
+    <string name="intercom_net_retry">Coba lagi</string>
+
+    <!-- Mode kualitas audio WebRTC -->
+    <string name="audio_mode_title">Kualitas suara</string>
+    <string name="audio_mode_hd">HD Real-Time</string>
+    <string name="audio_mode_stable">Stabil / Anti-Lag</string>
+    <string name="audio_mode_hint_hd">Bitrate tinggi, nyaris tanpa delay. Cocok untuk sinyal 4G/5G kuat.</string>
+    <string name="audio_mode_hint_stable">Ada jeda ±0,5–1 detik agar suara tidak putus atau pecah di sinyal lemah.</string>
+    <string name="audio_mode_warn_hd">Mode HD Real-Time: suara jernih dan nyaris tanpa delay, tetapi di sinyal lemah suara bisa putus-putus atau pecah. Pakai di area 4G/5G kuat.</string>
+    <string name="audio_mode_warn_stable">Mode Stabil / Anti-Lag: suara lebih mulus di sinyal lemah, tetapi ada delay sekitar 0,5–1 detik dan kualitas sedikit lebih rendah.</string>
     <string name="intercom_notif_net_connecting">Menyambung ke rombongan…</string>
 
     <!-- Musik: perpustakaan & mode putar -->
@@ -314,7 +329,7 @@
     <string name="friends_empty_title">Belum ada teman</string>
     <string name="friends_empty_message">Rider yang terhubung lewat Interkom atau Radar akan tersimpan di sini.</string>
     <string name="friend_touring">Touring bareng: %1$d kali</string>
-    <string name="friend_online_label">Online</string>
+    <string name="friend_status_online">Online</string>
     <string name="friend_active_min">Aktif %1$d menit lalu</string>
     <string name="friend_active_hour">Aktif %1$d jam lalu</string>
     <string name="friend_active_day">Aktif %1$d hari lalu</string>

@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.nearby.Nearby
 import com.google.android.gms.nearby.connection.AdvertisingOptions
@@ -21,14 +22,22 @@ import com.google.android.gms.nearby.connection.PayloadTransferUpdate
 import com.google.android.gms.nearby.connection.Strategy
 import com.turing.rider.radar.RadarFix
 import com.turing.rider.radar.RiderProfile
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
 import java.nio.ByteBuffer
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /** Rider lain yang sedang terhubung lewat P2P. */
 data class Peer(val id: String, val name: String, val riderId: String = "")
 
 /**
- * Interkom P2P offline lewat Google Nearby Connections (Strategy.P2P_CLUSTER).
+ * Interkom P2P offline lewat Google Nearby Connections (Strategy.P2P_POINT_TO_POINT, lihat [STRATEGY]).
  *
  * - Setiap perangkat sekaligus beriklan (advertise) dan mencari (discover): koneksi terbentuk otomatis.
  * - Menghindari tabrakan permintaan koneksi: hanya sisi dengan ID lebih besar yang memanggil requestConnection.
@@ -37,7 +46,11 @@ data class Peer(val id: String, val name: String, val riderId: String = "")
  * - Posisi GPS (Radar Rombongan) dikirim lewat koneksi yang sama sebagai Payload BYTES kecil (±30 byte + nama).
  *   Byte pertama setiap payload = jenis: [TYPE_AUDIO] atau [TYPE_LOCATION].
  *
- * Semua callback Nearby berjalan di main thread. [broadcast] aman dipanggil dari thread audio.
+ * Callback Nearby (koneksi, peers) tiba di main thread, tetapi payload masuk langsung dipindah ke antrean
+ * Dispatchers.IO: [Callback.onAudioReceived], [Callback.onLocationReceived], dan [Callback.onChatReceived]
+ * dipanggil dari thread IO (urutan per jenis terjaga), jadi main thread tidak lagi memproses audio/parsing.
+ * Antrean audio dibatasi ([AUDIO_BACKLOG_FRAMES]) dan membuang frame TERTUA saat penuh, sehingga delay tidak
+ * menumpuk. [broadcast] aman dipanggil dari thread audio.
  */
 class NearbyIntercom(
     context: Context,
@@ -51,8 +64,21 @@ class NearbyIntercom(
         fun onChatReceived(peerId: String, json: ByteArray) {}
     }
 
+    private class Inbound(val endpointId: String, val bytes: ByteArray)
+
     private val client: ConnectionsClient = Nearby.getConnectionsClient(context.applicationContext)
     private val handler = Handler(Looper.getMainLooper())
+
+    // Pemrosesan payload masuk di luar main thread
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val audioIn = Channel<Inbound>(AUDIO_BACKLOG_FRAMES, BufferOverflow.DROP_OLDEST)
+    private val controlIn = Channel<Inbound>(CONTROL_BACKLOG, BufferOverflow.DROP_OLDEST)
+    private var audioJob: Job? = null
+    private var controlJob: Job? = null
+
+    // Payload audio keluar yang belum selesai (payloadId -> waktu kirim), untuk mencegah antrean kirim menumpuk
+    private val inflight = ConcurrentHashMap<Long, Long>()
+    @Volatile private var transferUpdatesSeen = false
 
     // riderId permanen + callsign, agar rider dikenali lintas sesi (Teman & Chat)
     private val localId = RiderProfile.riderId.ifBlank { UUID.randomUUID().toString().take(10) }
@@ -75,6 +101,7 @@ class NearbyIntercom(
         active = true
         advRetry = 0
         discRetry = 0
+        startInboundWorkers()
         startAdvertising()
         startDiscovery()
     }
@@ -87,6 +114,8 @@ class NearbyIntercom(
         client.stopAdvertising()
         client.stopDiscovery()
         client.stopAllEndpoints()
+        stopInboundWorkers()
+        flushStaleStreams()
         discovered.clear()
         pending.clear()
         connected.clear()
@@ -99,10 +128,95 @@ class NearbyIntercom(
     fun broadcast(pcm: ByteArray) {
         val ids = connectedIds
         if (ids.isEmpty()) return
+        if (sendBackedUp()) return // jaringan tertinggal: buang frame baru, jangan menambah delay
         val buf = ByteArray(pcm.size + 1)
         buf[0] = TYPE_AUDIO
         System.arraycopy(pcm, 0, buf, 1, pcm.size)
-        client.sendPayload(ids, Payload.fromBytes(buf))
+        val payload = Payload.fromBytes(buf)
+        inflight[payload.id] = SystemClock.elapsedRealtime()
+        client.sendPayload(ids, payload)
+    }
+
+    /**
+     * true jika terlalu banyak frame audio keluar yang belum selesai terkirim. Payload yang macet lebih dari
+     * [INFLIGHT_CANCEL_MS] dibatalkan dan dibuang. Penjaga ini baru aktif setelah ada konfirmasi transfer pertama,
+     * jadi tidak pernah memblokir audio jika perangkat tidak melaporkan status transfer.
+     */
+    private fun sendBackedUp(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        val it = inflight.entries.iterator()
+        while (it.hasNext()) {
+            val e = it.next()
+            if (now - e.value > INFLIGHT_CANCEL_MS) {
+                it.remove()
+                client.cancelPayload(e.key)
+            }
+        }
+        return transferUpdatesSeen && inflight.size > MAX_INFLIGHT_AUDIO
+    }
+
+    // ---------------------------------------------------------------- pemrosesan payload masuk (IO)
+
+    private fun startInboundWorkers() {
+        if (audioJob?.isActive != true) {
+            audioJob = ioScope.launch {
+                for (m in audioIn) {
+                    // Frame dari endpoint yang sudah putus = sisa lama, buang
+                    if (m.endpointId !in connectedIds) continue
+                    try {
+                        callback.onAudioReceived(m.endpointId, m.bytes.copyOfRange(1, m.bytes.size))
+                    } catch (_: Exception) { /* satu frame rusak tidak boleh mematikan pekerja */ }
+                }
+            }
+        }
+        if (controlJob?.isActive != true) {
+            controlJob = ioScope.launch {
+                for (m in controlIn) {
+                    try {
+                        handleControl(m.endpointId, m.bytes)
+                    } catch (_: Exception) { /* paket rusak: abaikan */ }
+                }
+            }
+        }
+    }
+
+    private fun stopInboundWorkers() {
+        audioJob?.cancel()
+        controlJob?.cancel()
+        audioJob = null
+        controlJob = null
+    }
+
+    /** Kosongkan antrean masuk dan daftar kirim: tidak ada sisa audio/aliran lama yang terbawa ke sesi berikutnya. */
+    private fun flushStaleStreams() {
+        while (audioIn.tryReceive().isSuccess) { /* buang */ }
+        while (controlIn.tryReceive().isSuccess) { /* buang */ }
+        inflight.keys.forEach { client.cancelPayload(it) }
+        inflight.clear()
+        transferUpdatesSeen = false
+    }
+
+    private fun handleControl(endpointId: String, bytes: ByteArray) {
+        when (bytes[0]) {
+            TYPE_CHAT -> callback.onChatReceived(endpointId, bytes.copyOfRange(1, bytes.size))
+            TYPE_LOCATION, TYPE_LOCATION_SOS -> if (bytes.size >= LOCATION_FIXED_SIZE) {
+                val bb = ByteBuffer.wrap(bytes, 1, bytes.size - 1)
+                val lat = bb.double
+                val lon = bb.double
+                val bearing = bb.float
+                val speed = bb.float
+                val color = bb.int
+                val nameLen = bb.get().toInt() and 0xFF
+                val name = if (bytes.size >= LOCATION_FIXED_SIZE + nameLen) {
+                    String(bytes, LOCATION_FIXED_SIZE, nameLen, Charsets.UTF_8)
+                } else ""
+                callback.onLocationReceived(
+                    endpointId,
+                    RadarFix(lat, lon, bearing, speed, System.currentTimeMillis(), name, color,
+                        sos = bytes[0] == TYPE_LOCATION_SOS)
+                )
+            }
+        }
     }
 
     /** Kirim chat ke rider yang terhubung langsung. @return false jika rider tidak terhubung via Nearby. */
@@ -138,7 +252,7 @@ class NearbyIntercom(
     // ---------------------------------------------------------------- advertise & discover
 
     private fun startAdvertising() {
-        val options = AdvertisingOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).build()
+        val options = AdvertisingOptions.Builder().setStrategy(STRATEGY).build()
         client.startAdvertising(localName, SERVICE_ID, lifecycleCallback, options)
             .addOnFailureListener { e ->
                 if (statusOf(e) == ConnectionsStatusCodes.STATUS_ALREADY_ADVERTISING) return@addOnFailureListener
@@ -149,7 +263,7 @@ class NearbyIntercom(
     }
 
     private fun startDiscovery() {
-        val options = DiscoveryOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).build()
+        val options = DiscoveryOptions.Builder().setStrategy(STRATEGY).build()
         client.startDiscovery(SERVICE_ID, discoveryCallback, options)
             .addOnFailureListener { e ->
                 if (statusOf(e) == ConnectionsStatusCodes.STATUS_ALREADY_DISCOVERING) return@addOnFailureListener
@@ -174,6 +288,7 @@ class NearbyIntercom(
     /** Hanya sisi ber-ID lebih besar yang memulai koneksi; sisi lain menunggu dan menerima. */
     private fun maybeConnect(endpointId: String) {
         if (!active || endpointId in connected || endpointId in pending) return
+        if (connected.size + pending.size >= MAX_PEERS) return // P2P_POINT_TO_POINT: hanya satu lawan bicara
         val remoteName = discovered[endpointId] ?: return
         val remoteId = remoteName.substringBefore('|')
         if (localId <= remoteId) return
@@ -196,7 +311,7 @@ class NearbyIntercom(
 
     private val lifecycleCallback = object : ConnectionLifecycleCallback() {
         override fun onConnectionInitiated(endpointId: String, info: ConnectionInfo) {
-            if (!active) {
+            if (!active || (endpointId !in pending && connected.size + pending.size >= MAX_PEERS)) {
                 client.rejectConnection(endpointId)
                 return
             }
@@ -216,6 +331,8 @@ class NearbyIntercom(
                 )
                 publishPeers()
             } else {
+                // Gagal/ditolak: bersihkan sisa koneksi setengah jadi sebelum mencoba lagi
+                client.disconnectFromEndpoint(endpointId)
                 scheduleReconnect(endpointId)
             }
         }
@@ -223,39 +340,29 @@ class NearbyIntercom(
         override fun onDisconnected(endpointId: String) {
             pending -= endpointId
             if (connected.remove(endpointId) != null) publishPeers()
+            // Sisa audio/payload milik koneksi yang putus dibuang agar tidak diputar setelah tersambung ulang
+            flushStaleStreams()
             if (active) scheduleReconnect(endpointId)
         }
     }
 
     private val payloadCallback = object : PayloadCallback() {
+        /** Main thread: hanya memilah jenis lalu menaruh ke antrean IO; tanpa parsing/penyalinan berat. */
         override fun onPayloadReceived(endpointId: String, payload: Payload) {
             if (payload.type != Payload.Type.BYTES) return
             val bytes = payload.asBytes() ?: return
             if (bytes.isEmpty()) return
-            when (bytes[0]) {
-                TYPE_AUDIO -> callback.onAudioReceived(endpointId, bytes.copyOfRange(1, bytes.size))
-                TYPE_CHAT -> callback.onChatReceived(endpointId, bytes.copyOfRange(1, bytes.size))
-                TYPE_LOCATION, TYPE_LOCATION_SOS -> if (bytes.size >= LOCATION_FIXED_SIZE) {
-                    val bb = ByteBuffer.wrap(bytes, 1, bytes.size - 1)
-                    val lat = bb.double
-                    val lon = bb.double
-                    val bearing = bb.float
-                    val speed = bb.float
-                    val color = bb.int
-                    val nameLen = bb.get().toInt() and 0xFF
-                    val name = if (bytes.size >= LOCATION_FIXED_SIZE + nameLen) {
-                        String(bytes, LOCATION_FIXED_SIZE, nameLen, Charsets.UTF_8)
-                    } else ""
-                    callback.onLocationReceived(
-                        endpointId,
-                        RadarFix(lat, lon, bearing, speed, System.currentTimeMillis(), name, color,
-                            sos = bytes[0] == TYPE_LOCATION_SOS)
-                    )
-                }
-            }
+            val msg = Inbound(endpointId, bytes)
+            if (bytes[0] == TYPE_AUDIO) audioIn.trySend(msg) else controlIn.trySend(msg)
         }
 
-        override fun onPayloadTransferUpdate(endpointId: String, update: PayloadTransferUpdate) = Unit
+        override fun onPayloadTransferUpdate(endpointId: String, update: PayloadTransferUpdate) {
+            if (update.status != PayloadTransferUpdate.Status.IN_PROGRESS &&
+                inflight.remove(update.payloadId) != null
+            ) {
+                transferUpdatesSeen = true
+            }
+        }
     }
 
     private fun publishPeers() {
@@ -277,6 +384,19 @@ class NearbyIntercom(
     }
 
     private companion object {
+        /**
+         * P2P_POINT_TO_POINT: bandwidth tertinggi & latensi terendah, tetapi HANYA 1 lawan bicara (2 rider).
+         * Ubah ke false untuk kembali ke P2P_CLUSTER (rombongan banyak rider).
+         */
+        const val POINT_TO_POINT = true
+        val STRATEGY: Strategy = if (POINT_TO_POINT) Strategy.P2P_POINT_TO_POINT else Strategy.P2P_CLUSTER
+        val MAX_PEERS = if (POINT_TO_POINT) 1 else Int.MAX_VALUE
+
+        const val AUDIO_BACKLOG_FRAMES = 16   // 16 x 20 ms = maksimal 320 ms antrean audio masuk
+        const val CONTROL_BACKLOG = 256
+        const val MAX_INFLIGHT_AUDIO = 12     // frame keluar yang belum terkonfirmasi sebelum frame baru dibuang
+        const val INFLIGHT_CANCEL_MS = 500L
+
         const val SERVICE_ID = "com.turing.rider.intercom"
         const val TYPE_AUDIO: Byte = 1
         const val TYPE_LOCATION: Byte = 2

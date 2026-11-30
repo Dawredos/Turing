@@ -73,7 +73,7 @@ Tab **Interkom** -> nyalakan **Mode Internet (WebRTC P2P)** (hanya bisa diganti 
 rider memakai **kode rombongan** yang sama -> nyalakan Interkom. Rider tersambung satu per satu (mesh), biasanya 1-3 detik.
 
 ### Batasan yang perlu diketahui
-- Topologi mesh: tiap rider mengirim satu aliran Opus (±24 kbps) ke setiap rider lain. Nyaman untuk rombongan kecil (<= 6-8 orang).
+- Topologi mesh: tiap rider mengirim satu aliran Opus (32–64 kbps tergantung mode kualitas) ke setiap rider lain. Nyaman untuk rombongan kecil (<= 6-8 orang).
 - STUN saja tidak menjamin koneksi: jika kedua ponsel di balik NAT simetris/CGNAT operator, hubungan langsung gagal.
   Solusinya TURN sebagai cadangan; isi `WebRtcConfig.TURN_SERVERS` di `voice/WebRtcIntercomManager.kt` (bisa memakai layanan TURN gratis).
 - Firebase Spark: maks. 100 koneksi bersamaan; tiap rider memakai 2 koneksi streaming selama Interkom Internet menyala.
@@ -87,3 +87,61 @@ rider memakai **kode rombongan** yang sama -> nyalakan Interkom. Rider tersambun
 - **Kartu navigasi**: satu baris ringkas (jarak • jam tiba • durasi); ketuk untuk tampilan lengkap.
 - **Tombol mata**: *mode fokus*, menyembunyikan pencarian, dok, dan kartu teman; hanya peta + navigasi ringkas + tombol posisi.
 - Kartu dan tombol mengambang otomatis naik-turun mengikuti dok sehingga tidak saling menutupi.
+
+
+---
+
+# Tambahan v1.3
+
+## 8. Bilah atas peta tetap
+Cari, SOS, Sembunyikan, dan Lokasiku kini satu bilah `ConstraintLayout` (`topBar`) yang di-anchor ke atas layar
+(`layout_constraintTop_toTopOf="parent"`). Tidak ada constraint/kode yang mengaitkannya dengan dok bawah, jadi tombol tidak lagi
+melompat saat BottomSheet ditarik/diciutkan. Hanya kartu navigasi/teman/pin (`aboveSheet`) yang masih mengikuti dok.
+Mode fokus hanya menyembunyikan tombol cari; tombol lain tetap tampil.
+
+## 9. Interkom P2P (Nearby)
+- Payload masuk dipilah di main thread lalu diproses di `Dispatchers.IO` (antrean audio maks. 16 frame, frame tertua dibuang saat penuh).
+- `Strategy.P2P_POINT_TO_POINT`: bandwidth tertinggi tetapi **hanya 2 rider** per koneksi. Untuk rombongan >2 rider ubah
+  `POINT_TO_POINT = false` di `NearbyIntercom.kt` (kembali ke `P2P_CLUSTER`).
+- Saat koneksi putus/gagal, antrean masuk dan payload keluar yang macet dibersihkan.
+
+## 10. Kode Ruang (Interkom Internet)
+Rider A: Interkom -> Mode Internet -> tombol **Kode** -> **Buat Kode** (mis. `TUR-K7M2Q`, otomatis disalin) -> bagikan.
+Rider B: tombol **Kode** -> ketik kode -> **Gabung**. Status tampil di kartu Mode Internet: *Menyambung…*, *Tersambung*,
+atau *Gagal tersambung* + tombol **Coba lagi**. Mengganti kode saat Interkom aktif otomatis menyambung ulang.
+STUN publik Google (`stun`, `stun1`, `stun2` `.l.google.com:19302`) dipakai untuk NAT traversal.
+Catatan keamanan: kode ruang yang sama juga dipakai Radar; kode pendek (5 karakter acak setelah `TUR-`) lebih mudah ditebak daripada
+kode 10 karakter lama. Kode lama tetap valid.
+
+## 11. Mode kualitas audio (pengganti hemat data)
+Mode lama (Opus 24 kbps + DTX) dihapus. Pilih di kartu Mode Internet:
+- **HD Real-Time**: Opus 64 kbps, buffer jitter minimal. Untuk 4G/5G kuat.
+- **Stabil / Anti-Lag**: Opus 32 kbps + FEC, buffer jitter adaptif 0,5–1 dtk (naik saat paket hilang, turun saat sinyal membaik).
+Pergantian mode berlaku seketika dan menampilkan toast penjelasan. Pilihan tersimpan.
+
+## 12. Chat teks lewat Firebase Realtime Database (SDK)
+Chat tidak lagi memakai REST polling/DataChannel. Struktur: `messages/<riderId-penerima>/<idPesan>`.
+Persistence offline aktif (`setPersistenceEnabled(true)`): pesan yang dikirim saat sinyal buruk diantrekan dan terkirim otomatis
+saat koneksi pulih. Status "terkirim" baru muncul setelah server mengonfirmasi.
+
+Pasang:
+1. Isi `RadarConfig.FIREBASE_APP_ID` (Firebase Console -> Project settings -> App ID aplikasi Android `com.turing.rider`),
+   atau pasang `google-services.json` + plugin `com.google.gms.google-services` (maka konstanta itu diabaikan).
+2. Tambahkan Rules berikut (gabungkan dengan Rules `rooms`/`presence` yang sudah ada):
+
+```json
+{
+  "rules": {
+    "messages": {
+      "$rider": {
+        ".read": true,
+        ".write": true,
+        "$msg": {
+          ".validate": "newData.hasChildren(['i','f','m','t']) && newData.child('m').isString() && newData.child('m').val().length <= 500"
+        }
+      }
+    }
+  }
+}
+```
+Catatan: path `chats/<id>` (jalur REST lama) tidak dipakai lagi dan boleh dihapus dari Rules.

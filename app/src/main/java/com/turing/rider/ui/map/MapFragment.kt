@@ -303,7 +303,11 @@ class MapFragment : Fragment() {
         }
     }
 
-    /** Naikkan kartu/tombol mengambang sehingga selalu berada tepat di atas dok bawah. */
+    /**
+     * Naikkan kartu mengambang (navigasi, detail teman, konfirmasi pin) agar tepat di atas dok bawah.
+     * Hanya [aboveSheet] yang bergerak. Bilah atas ([topBar]: Cari, SOS, Sembunyikan, Lokasiku)
+     * di-anchor ke top parent dan TIDAK PERNAH disentuh oleh callback BottomSheet.
+     */
     private fun updateAboveSheet() {
         val b = _binding ?: return
         val rootH = b.mapRoot.height
@@ -323,6 +327,8 @@ class MapFragment : Fragment() {
         val b = _binding ?: return
         b.aboveSheet.isVisible = true
         b.aboveSheet.alpha = 1f
+        b.topBar.isVisible = true
+        b.topBar.translationY = 0f
         b.layoutControls.isVisible = true
         listOf(b.fabSos, b.btnFocus, b.fabRecenter).forEach { v ->
             v.isVisible = true
@@ -343,7 +349,7 @@ class MapFragment : Fragment() {
     private fun setSearchExpanded(expand: Boolean) {
         searchExpanded = expand
         TransitionManager.beginDelayedTransition(binding.topBar, AutoTransition().setDuration(160))
-        binding.btnSearchToggle.isVisible = !expand
+        binding.btnSearchToggle.isVisible = !expand && !focusMode
         binding.cardSearch.isVisible = expand
         if (expand) {
             binding.etSearch.requestFocus()
@@ -361,11 +367,12 @@ class MapFragment : Fragment() {
         TransitionManager.beginDelayedTransition(binding.topBar, AutoTransition().setDuration(160))
         if (on) {
             if (searchExpanded) setSearchExpanded(false)
-            binding.topBar.isVisible = false
+            // Hanya tombol cari yang disembunyikan; SOS/Sembunyikan/Lokasiku di bilah atas tetap tampil
+            binding.btnSearchToggle.isVisible = false
             sheetBehavior.isHideable = true
             sheetBehavior.state = BottomSheetBehavior.STATE_HIDDEN
         } else {
-            binding.topBar.isVisible = true
+            binding.btnSearchToggle.isVisible = !searchExpanded
             sheetBehavior.isHideable = false
             sheetBehavior.state = BottomSheetBehavior.STATE_COLLAPSED
         }

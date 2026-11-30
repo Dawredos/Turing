@@ -20,11 +20,16 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.io.IOException
 import java.util.UUID
 
 data class IncomingChat(val friendId: String, val callsign: String, val text: String, val id: String)
 
+/**
+ * Chat teks. Jalur pengiriman:
+ *  1. Nearby (P2P) bila rider terhubung langsung.
+ *  2. Firebase Realtime Database ([FirebaseChat]): tersimpan, tersinkron realtime, dan antrean offline otomatis.
+ * Tidak ada lagi chat lewat WebRTC DataChannel. Presence/detak tetap lewat REST ([InternetRadarClient]).
+ */
 object ChatRepository {
     const val MAX_LEN = 500
     private const val IDLE_MS = 10_000L
@@ -34,8 +39,9 @@ object ChatRepository {
     private lateinit var db: TuringDatabase
     private val dao get() = db.chatDao()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val internet = InternetRadarClient(RadarConfig.FIREBASE_DB_URL)
+    private val internet = InternetRadarClient(RadarConfig.FIREBASE_DB_URL) // hanya presence
     private var syncJob: Job? = null
+    private var listening = false
 
     private val _incoming = MutableSharedFlow<IncomingChat>(extraBufferCapacity = 16)
     val incoming: SharedFlow<IncomingChat> = _incoming.asSharedFlow()
@@ -50,6 +56,7 @@ object ChatRepository {
 
     fun init(ctx: Context) {
         if (!::db.isInitialized) db = TuringDatabase.get(ctx)
+        FirebaseChat.init(ctx)
     }
 
     fun messages(friendId: String) = dao.observe(friendId)
@@ -72,16 +79,50 @@ object ChatRepository {
         }
     }
 
-    /** Nearby bila rider terhubung langsung; jika tidak, lewat Firebase (InternetRadarClient). */
+    /**
+     * Nearby bila rider terhubung langsung; jika tidak, tulis ke Firebase. Saat sinyal buruk SDK mengantrekan
+     * penulisan dan baru mengonfirmasi setelah server menerima, jadi status tetap "tertunda" sampai benar-benar terkirim.
+     */
     private suspend fun deliver(m: ChatMessageEntity) {
         val pkt = ChatPacket(m.id, RiderProfile.riderId, RiderProfile.name.value, m.text, m.timestamp)
         val viaNearby = nearbySend?.invoke(m.friendId, pkt.toJson().toByteArray(Charsets.UTF_8)) == true
-        val ok = viaNearby || (internet.isConfigured && try {
-            internet.sendChat(m.friendId, pkt); true
-        } catch (_: IOException) {
-            false
-        })
-        if (ok) dao.setStatus(m.id, ChatMessageEntity.STATUS_SENT)
+        if (viaNearby) {
+            dao.setStatus(m.id, ChatMessageEntity.STATUS_SENT)
+            return
+        }
+        FirebaseChat.send(m.friendId, pkt) { ok ->
+            if (ok) scope.launch { dao.setStatus(m.id, ChatMessageEntity.STATUS_SENT) }
+        }
+    }
+
+    /** Kirim ulang pesan yang masih tertunda. Aman diulang: penulisan Firebase idempoten (kunci = id pesan). */
+    private fun redeliverPending() {
+        scope.launch { dao.pending().forEach { deliver(it) } }
+    }
+
+    private fun onFirebasePacket(p: ChatPacket, ack: () -> Unit) {
+        scope.launch {
+            try {
+                onIncoming(p)
+                ack() // hapus dari kotak masuk hanya setelah tersimpan lokal
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // tetap di kotak masuk: dicoba lagi saat listener dipasang berikutnya
+            }
+        }
+    }
+
+    /** Pasang/lepas listener realtime sesuai kebutuhan (aplikasi tampil atau interkom aktif). */
+    private fun setListening(on: Boolean) {
+        if (on) {
+            // listen() idempoten: dipanggil tiap siklus agar listener terpasang lagi jika sempat dibatalkan server
+            FirebaseChat.listen(RiderProfile.riderId, { p, ack -> onFirebasePacket(p, ack) }, { redeliverPending() })
+            if (!listening) redeliverPending()
+        } else if (listening) {
+            FirebaseChat.stopListening()
+        }
+        listening = on
     }
 
     fun onNearbyPacket(bytes: ByteArray) {
@@ -111,13 +152,11 @@ object ChatRepository {
         syncJob = scope.launch {
             var tick = 0
             while (isActive) {
-                if (!shouldRun() || !internet.isConfigured) { delay(IDLE_MS); continue }
+                val run = shouldRun() && FirebaseChat.isConfigured
+                setListening(run)
+                if (!run) { delay(IDLE_MS); continue }
                 try {
                     val me = RiderProfile.riderId
-                    val inbox = internet.fetchInbox(me)
-                    inbox.forEach { onIncoming(it) }
-                    if (inbox.isNotEmpty()) internet.ackChat(me, inbox.map { it.id })
-                    dao.pending().forEach { deliver(it) }
                     if (tick % BEAT_EVERY == 0) internet.beat(me, RiderProfile.name.value)
                     if (tick % PRESENCE_EVERY == 0) refreshPresence()
                 } catch (e: CancellationException) {

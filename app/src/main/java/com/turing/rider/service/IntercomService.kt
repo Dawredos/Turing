@@ -28,12 +28,14 @@ import com.turing.rider.social.AppVisibility
 import com.turing.rider.social.ChatNotifier
 import com.turing.rider.social.ChatRepository
 import com.turing.rider.social.FriendRepository
+import com.turing.rider.voice.NetStatus
 import com.turing.rider.voice.WebRtcIntercomManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -118,6 +120,7 @@ class IntercomService : Service() {
             ACTION_START -> begin()
             ACTION_STOP -> shutdown()
             ACTION_TOGGLE_MUTE -> IntercomStateHolder.setMuted(!IntercomStateHolder.state.value.muted)
+            ACTION_RETRY_NET -> retryInternetVoice()
             else -> if (!foregroundStarted) stopSelf()
         }
         return START_NOT_STICKY
@@ -213,7 +216,7 @@ class IntercomService : Service() {
             return false
         }
         RiderProfile.init(this)
-        IntercomStateHolder.update { copy(signalingConnected = false) }
+        IntercomStateHolder.update { copy(signalingConnected = false, netStatus = NetStatus.CONNECTING) }
 
         val manager = WebRtcIntercomManager(
             context = this,
@@ -232,6 +235,10 @@ class IntercomService : Service() {
                     IntercomStateHolder.update { copy(peers = peers) }
                 }
 
+                override fun onNetStatus(status: NetStatus) {
+                    IntercomStateHolder.update { copy(netStatus = status) }
+                }
+
                 override fun onActivity(transmitting: Boolean, incoming: Boolean) {
                     IntercomStateHolder.update { copy(transmitting = transmitting, incomingVoice = incoming) }
                 }
@@ -244,6 +251,7 @@ class IntercomService : Service() {
         )
         manager.setMuted(IntercomStateHolder.state.value.muted)
         manager.setBoostPercent(IntercomStateHolder.state.value.boostPercent)
+        manager.setAudioMode(IntercomStateHolder.state.value.audioMode)
         webrtc = manager
         // AEC/NS software WebRTC + penguat digital aktif selama mode Internet
         IntercomStateHolder.update {
@@ -251,6 +259,24 @@ class IntercomService : Service() {
         }
         manager.start()
         return true
+    }
+
+    /**
+     * "Coba lagi" / ganti kode ruang saat Interkom Internet aktif: tutup sesi WebRTC lama lalu buat yang baru.
+     * Jeda singkat memberi waktu mikrofon dilepas sebelum sesi baru memintanya lagi.
+     */
+    private fun retryInternetVoice() {
+        val s = IntercomStateHolder.state.value
+        if (stopping || s.status != IntercomStatus.ACTIVE || s.transport != IntercomTransport.INTERNET) return
+        val old = webrtc
+        webrtc = null
+        old?.stop()
+        IntercomStateHolder.update { copy(netStatus = NetStatus.CONNECTING, signalingConnected = false, peers = emptyList()) }
+        scope.launch {
+            delay(700)
+            if (stopping) return@launch
+            if (!startInternetVoice()) shutdown()
+        }
     }
 
     private fun enterForeground(): Boolean {
@@ -288,6 +314,10 @@ class IntercomService : Service() {
                 engine.muted = it
                 webrtc?.setMuted(it)
             }
+        }
+        // Mode kualitas audio berlaku seketika pada sesi WebRTC yang sedang berjalan
+        scope.launch {
+            state.map { it.audioMode }.distinctUntilChanged().collect { webrtc?.setAudioMode(it) }
         }
         // setBoost() menunggu kunci engine (start/stop bisa memblokir), jadi jalankan di thread worker
         scope.launch {
@@ -391,6 +421,7 @@ class IntercomService : Service() {
         private const val ACTION_START = "com.turing.rider.action.INTERCOM_START"
         private const val ACTION_STOP = "com.turing.rider.action.INTERCOM_STOP"
         private const val ACTION_TOGGLE_MUTE = "com.turing.rider.action.INTERCOM_TOGGLE_MUTE"
+        private const val ACTION_RETRY_NET = "com.turing.rider.action.INTERCOM_RETRY_NET"
 
         private const val CHANNEL_ID = "turing_intercom"
         private const val NOTIFICATION_ID = 1001
@@ -401,6 +432,12 @@ class IntercomService : Service() {
             ContextCompat.startForegroundService(
                 context, Intent(context, IntercomService::class.java).setAction(ACTION_START)
             )
+        }
+
+        /** Sambung ulang Interkom Internet (tombol "Coba lagi" atau setelah kode ruang diganti). */
+        fun retryNet(context: Context) {
+            if (IntercomStateHolder.state.value.status != IntercomStatus.ACTIVE) return
+            context.startService(Intent(context, IntercomService::class.java).setAction(ACTION_RETRY_NET))
         }
 
         /** Hentikan interkom: tutup audio, putuskan P2P, lepas wake lock. */

@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Peta penuh layar. Semua panel bisa diciutkan agar peta tetap terlihat:
-   - Pencarian    : tombol bulat kecil (kiri atas) -> membuka kartu pencarian
+   - Bilah atas   : Cari (kiri) + SOS / Sembunyikan / Lokasiku (kanan), tetap di atas
+   - Pencarian    : tombol bulat kecil (kiri atas) -> membuka kartu pencarian di bawah bilah
    - Dok bawah    : BottomSheet (kecepatan ringkas -> tarik/ketuk untuk GPS + Radar Rombongan)
    - Kartu navigasi: ringkas satu baris, ketuk untuk detail
    - Kartu teman   : muncul hanya saat marker teman diketuk
@@ -30,18 +31,28 @@
         android:translationY="-24dp"
         android:visibility="gone" />
 
-    <!-- ATAS: pencarian (ciut = satu tombol bulat) -->
-    <FrameLayout
+    <!--
+      ATAS: bilah aksi tetap (Cari, SOS, Sembunyikan, Lokasiku).
+      Semua anak di-anchor ke TOP parent: tidak ada constraint ke dok bawah, dan tidak ada kode yang
+      menggeser translationY/margin saat BottomSheet ditarik. Inset status bar sudah ditangani
+      MainActivity (padding root), jadi cukup margin 12dp.
+    -->
+    <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/topBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="top"
-        android:layout_margin="12dp">
+        android:layout_margin="12dp"
+        android:clipChildren="false"
+        android:clipToPadding="false">
 
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/btnSearchToggle"
             android:layout_width="48dp"
             android:layout_height="48dp"
+            android:layout_marginTop="4dp"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
             android:clickable="true"
             android:contentDescription="@string/search_go"
             android:focusable="true"
@@ -58,10 +69,14 @@
 
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/cardSearch"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
             android:visibility="gone"
-            app:cardCornerRadius="24dp">
+            app:cardCornerRadius="24dp"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/layoutControls">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -147,7 +162,48 @@
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
-    </FrameLayout>
+
+        <!-- Tombol kontrol: tetap di atas, tidak ikut bergerak bersama dok bawah -->
+        <LinearLayout
+            android:id="@+id/layoutControls"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="end|center_vertical"
+            android:orientation="horizontal"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
+                android:id="@+id/fabSos"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="10dp"
+                android:text="@string/sos_button"
+                android:textColor="@color/turing_error"
+                app:backgroundTint="@color/white" />
+
+            <com.google.android.material.floatingactionbutton.FloatingActionButton
+                android:id="@+id/btnFocus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:contentDescription="@string/panel_focus"
+                android:src="@drawable/ic_visibility_off"
+                app:backgroundTint="@color/turing_surface"
+                app:fabSize="mini"
+                app:tint="@color/turing_dark" />
+
+            <com.google.android.material.floatingactionbutton.FloatingActionButton
+                android:id="@+id/fabRecenter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:contentDescription="@string/map_recenter"
+                android:src="@drawable/ic_my_location"
+                app:backgroundTint="@color/turing_surface"
+                app:fabSize="mini"
+                app:tint="@color/turing_dark" />
+        </LinearLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>
 
     <!-- DI ATAS DOK: dipindahkan lewat kode mengikuti tinggi BottomSheet -->
     <LinearLayout
@@ -444,45 +500,6 @@
                 </LinearLayout>
             </FrameLayout>
         </com.google.android.material.card.MaterialCardView>
-
-        <!-- Tombol kontrol -->
-        <LinearLayout
-            android:id="@+id/layoutControls"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="end|center_vertical"
-            android:orientation="horizontal">
-
-            <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
-                android:id="@+id/fabSos"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="10dp"
-                android:text="@string/sos_button"
-                android:textColor="@color/turing_error"
-                app:backgroundTint="@color/white" />
-
-            <com.google.android.material.floatingactionbutton.FloatingActionButton
-                android:id="@+id/btnFocus"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:contentDescription="@string/panel_focus"
-                android:src="@drawable/ic_visibility_off"
-                app:backgroundTint="@color/turing_surface"
-                app:fabSize="mini"
-                app:tint="@color/turing_dark" />
-
-            <com.google.android.material.floatingactionbutton.FloatingActionButton
-                android:id="@+id/fabRecenter"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:contentDescription="@string/map_recenter"
-                android:src="@drawable/ic_my_location"
-                app:backgroundTint="@color/turing_surface"
-                app:fabSize="mini"
-                app:tint="@color/turing_dark" />
-        </LinearLayout>
     </LinearLayout>
 
     <!-- DOK BAWAH: BottomSheet. Ciut = kecepatan + jarak trip; tarik/ketuk = GPS + Radar Rombongan -->

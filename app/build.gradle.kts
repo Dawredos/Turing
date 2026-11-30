@@ -69,6 +69,10 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("com.google.android.gms:play-services-nearby:19.3.0")
 
+    // Firebase Realtime Database SDK: chat teks + antrean offline (setPersistenceEnabled)
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-database")
+
     // WebRTC P2P (Interkom Internet serverless). Fork Android resmi dari Stream, paket tetap org.webrtc.*
     implementation("io.getstream:stream-webrtc-android:1.3.8")
 }

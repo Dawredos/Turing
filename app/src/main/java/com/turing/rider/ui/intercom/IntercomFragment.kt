@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.widget.Toast
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -34,6 +35,8 @@ import com.turing.rider.radar.RiderProfile
 import com.turing.rider.ui.common.RoomCodeDialog
 import com.turing.rider.radar.RadarConfig
 import com.turing.rider.util.PermissionHelper
+import com.turing.rider.voice.AudioQualityMode
+import com.turing.rider.voice.NetStatus
 import kotlinx.coroutines.launch
 
 class IntercomFragment : Fragment() {
@@ -109,7 +112,26 @@ class IntercomFragment : Fragment() {
             RiderProfile.setInternetIntercom(isChecked)
             IntercomStateHolder.setTransport(if (isChecked) IntercomTransport.INTERNET else IntercomTransport.P2P)
         }
-        binding.btnIntercomRoom.setOnClickListener { RoomCodeDialog.show(requireContext()) }
+        // Ganti/buat kode saat Interkom Internet aktif -> sambung ulang ke ruang baru
+        binding.btnIntercomRoom.setOnClickListener {
+            RoomCodeDialog.show(requireContext()) { IntercomService.retryNet(requireContext()) }
+        }
+        binding.btnNetRetry.setOnClickListener { IntercomService.retryNet(requireContext()) }
+
+        // Mode kualitas audio (menggantikan "hemat data"): HD Real-Time atau Stabil / Anti-Lag
+        IntercomStateHolder.setAudioMode(RiderProfile.audioMode.value)
+        binding.toggleAudioMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked || syncing) return@addOnButtonCheckedListener
+            val mode = if (checkedId == R.id.btnModeStable) AudioQualityMode.STABLE else AudioQualityMode.HD_REALTIME
+            if (mode == IntercomStateHolder.state.value.audioMode) return@addOnButtonCheckedListener
+            RiderProfile.setAudioMode(mode)
+            IntercomStateHolder.setAudioMode(mode)
+            Toast.makeText(
+                requireContext(),
+                if (mode == AudioQualityMode.STABLE) R.string.audio_mode_warn_stable else R.string.audio_mode_warn_hd,
+                Toast.LENGTH_LONG
+            ).show()
+        }
 
         // Bisukan mikrofon
         binding.switchMute.setOnCheckedChangeListener { _, isChecked ->
@@ -132,7 +154,7 @@ class IntercomFragment : Fragment() {
                 launch { MusicStateHolder.state.collect { renderMusic(it) } }
                 launch {
                     RiderProfile.room.collect {
-                        binding.btnIntercomRoom.text = getString(R.string.radar_room_button, it)
+                        binding.btnIntercomRoom.text = getString(R.string.radar_room_button, RiderProfile.formatRoom(it))
                     }
                 }
             }
@@ -297,12 +319,27 @@ class IntercomFragment : Fragment() {
         )
         binding.btnIntercomRoom.isVisible = internet
         binding.tvRelayStatus.isVisible = internet
+        val active = s.status == IntercomStatus.ACTIVE
         binding.tvRelayStatus.text = when {
             !RadarConfig.FIREBASE_DB_URL.trim().startsWith("https://") -> getString(R.string.intercom_firebase_missing)
-            s.status != IntercomStatus.ACTIVE -> getString(R.string.intercom_net_idle)
-            s.signalingConnected -> getString(R.string.intercom_net_connected)
+            !active -> getString(R.string.intercom_net_idle)
+            s.netStatus == NetStatus.FAILED -> getString(R.string.intercom_net_failed)
+            s.netStatus == NetStatus.CONNECTED ->
+                if (s.peers.isEmpty()) getString(R.string.intercom_net_waiting) else getString(R.string.intercom_net_connected)
             else -> getString(R.string.intercom_net_connecting)
         }
+        binding.btnNetRetry.isVisible = internet && active && s.netStatus == NetStatus.FAILED
+
+        // Mode kualitas audio hanya relevan untuk WebRTC (mode Internet)
+        binding.layoutAudioMode.isVisible = internet
+        syncing = true
+        binding.toggleAudioMode.check(
+            if (s.audioMode == AudioQualityMode.STABLE) R.id.btnModeStable else R.id.btnModeHd
+        )
+        binding.tvAudioModeHint.setText(
+            if (s.audioMode == AudioQualityMode.STABLE) R.string.audio_mode_hint_stable else R.string.audio_mode_hint_hd
+        )
+        syncing = false
 
         // Status
         var status = when (s.status) {
@@ -310,7 +347,8 @@ class IntercomFragment : Fragment() {
             IntercomStatus.STARTING -> getString(R.string.intercom_status_starting)
             IntercomStatus.STOPPING -> getString(R.string.intercom_status_stopping)
             IntercomStatus.ACTIVE ->
-                if (internet && !s.signalingConnected) getString(R.string.intercom_net_connecting)
+                if (internet && s.netStatus == NetStatus.FAILED) getString(R.string.intercom_net_failed_short)
+                else if (internet && s.netStatus != NetStatus.CONNECTED) getString(R.string.intercom_net_connecting)
                 else if (s.peers.isEmpty()) getString(R.string.intercom_status_on)
                 else getString(R.string.intercom_status_connected, s.peers.size)
         }

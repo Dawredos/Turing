@@ -12,7 +12,7 @@ object FriendStatus {
     fun of(ctx: Context, f: FriendEntity, connectedNow: Boolean, now: Long): Ui {
         val last = if (f.lastSeen > 0) f.lastSeen else f.lastConnectedTime
         val diff = (now - last).coerceAtLeast(0L)
-        if (connectedNow || diff < ONLINE_MS) return Ui(ctx.getString(R.string.friend_online_label), true)
+        if (connectedNow || diff < ONLINE_MS) return Ui(ctx.getString(R.string.friend_status_online), true)
         val min = (diff / 60_000L).toInt()
         val hr = (diff / 3_600_000L).toInt()
         val day = (diff / 86_400_000L).toInt()

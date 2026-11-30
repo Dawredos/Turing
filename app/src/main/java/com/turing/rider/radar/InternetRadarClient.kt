@@ -1,7 +1,6 @@
 package com.turing.rider.radar
 
 import com.turing.rider.navigation.RoutingConfig
-import com.turing.rider.social.ChatPacket
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -85,26 +84,6 @@ class InternetRadarClient(baseUrl: String) {
             out[id] = t - clockOffsetMs
         }
         return out
-    }
-
-    @Throws(IOException::class)
-    fun sendChat(to: String, p: ChatPacket) {
-        request("PUT", "$base/chats/$to/${p.id}.json?print=silent", p.toJson())
-    }
-
-    @Throws(IOException::class)
-    fun fetchInbox(me: String): List<ChatPacket> {
-        val text = request("GET", "$base/chats/$me.json", null).trim()
-        if (text.isEmpty() || text == "null") return emptyList()
-        val root = JSONObject(text)
-        return root.keys().asSequence()
-            .mapNotNull { k -> root.optJSONObject(k)?.let { ChatPacket.parse(it.toString()) } }
-            .sortedBy { it.ts }.toList()
-    }
-
-    @Throws(IOException::class)
-    fun ackChat(me: String, ids: List<String>) {
-        ids.forEach { request("DELETE", "$base/chats/$me/$it.json?print=silent", null) }
     }
 
     private fun request(method: String, url: String, body: String?): String {
