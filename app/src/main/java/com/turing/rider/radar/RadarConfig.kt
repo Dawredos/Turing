@@ -11,7 +11,7 @@ package com.turing.rider.radar
  * Garis miring di akhir URL boleh ada; akan dibuang otomatis oleh InternetRadarClient.
  */
 object RadarConfig {
-    const val FIREBASE_DB_URL = "https://myturing-a040e-default-rtdb.asia-southeast1.firebasedatabase.app/"
+    const val FIREBASE_DB_URL = "https://myturing-a040e-default-rtdb.asia-southeast1.firebasedatabase.app"
 
     /**
      * Dipakai Firebase SDK (chat Realtime Database + persistence offline) tanpa google-services.json.
@@ -19,8 +19,8 @@ object RadarConfig {
      * (format 1:1234567890:android:abcdef...). FIREBASE_API_KEY boleh kosong untuk database tanpa Auth.
      * Jika Anda memasang google-services.json + plugin com.google.gms.google-services, nilai ini diabaikan.
      */
-    const val FIREBASE_APP_ID = "1:000000000000:android:0000000000000000"
-    const val FIREBASE_API_KEY = ""
+    const val FIREBASE_APP_ID = "1:526513096520:android:55acff550f5d58f76ad57d"
+    const val FIREBASE_API_KEY = "AIzaSyBjVmwsOtYTGamOVtlO--ZlTo-UyPyvJaU"
 
     /** Jeda sinkronisasi Mode Internet (kirim posisi + ambil posisi teman). 10-15 detik hemat kuota. */
     const val INTERNET_SYNC_INTERVAL_MS = 12_000L
