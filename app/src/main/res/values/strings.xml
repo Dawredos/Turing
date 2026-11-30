@@ -314,7 +314,7 @@
     <string name="friends_empty_title">Belum ada teman</string>
     <string name="friends_empty_message">Rider yang terhubung lewat Interkom atau Radar akan tersimpan di sini.</string>
     <string name="friend_touring">Touring bareng: %1$d kali</string>
-    <string name="friend_status_online">Online</string>
+    <string name="friend_online_label">Online</string>
     <string name="friend_active_min">Aktif %1$d menit lalu</string>
     <string name="friend_active_hour">Aktif %1$d jam lalu</string>
     <string name="friend_active_day">Aktif %1$d hari lalu</string>
