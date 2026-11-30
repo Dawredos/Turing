@@ -21,7 +21,7 @@
     <string name="trip_distance_label">Jarak perjalanan</string>
     <string name="trip_distance_zero">0,0 km</string>
     <string name="gps_tracking">Pelacakan GPS</string>
-    <string name="gps_status_on">Aktif: merekam kecepatan &amp; perjalanan</string>
+    <string name="gps_status_on">Aktif: merekam kecepatan & perjalanan</string>
     <string name="gps_status_off">Nonaktif: hemat baterai</string>
 
     <!-- Garasi -->
@@ -53,7 +53,7 @@
     <string name="intercom_effects_label">Filter suara</string>
     <string name="intercom_effects_inactive">Aktif saat interkom menyala</string>
     <string name="intercom_effect_echo">Peredam gema</string>
-    <string name="intercom_effect_noise">Peredam bising angin &amp; mesin</string>
+    <string name="intercom_effect_noise">Peredam bising angin & mesin</string>
     <string name="intercom_effect_loudness">Penguat volume</string>
     <string name="intercom_effect_unsupported">tidak didukung</string>
     <string name="intercom_permission_needed">Izin mikrofon, Bluetooth, Wi-Fi sekitar, dan lokasi diperlukan untuk interkom.</string>
@@ -329,7 +329,6 @@
     <string name="friends_empty_title">Belum ada teman</string>
     <string name="friends_empty_message">Rider yang terhubung lewat Interkom atau Radar akan tersimpan di sini.</string>
     <string name="friend_touring">Touring bareng: %1$d kali</string>
-    <string name="friend_status_online">Online</string>
     <string name="friend_active_min">Aktif %1$d menit lalu</string>
     <string name="friend_active_hour">Aktif %1$d jam lalu</string>
     <string name="friend_active_day">Aktif %1$d hari lalu</string>
@@ -345,7 +344,7 @@
     <string name="chat_me">Saya</string>
     
     <string name="profile_title">Profil Rider</string>
-    <string name="profile_emergency_title">Kontak Darurat &amp; Medis</string>
+    <string name="profile_emergency_title">Kontak Darurat & Medis</string>
     <string name="profile_sos1_name">Nama kontak SOS 1</string>
     <string name="profile_sos1_phone">Nomor SOS 1</string>
     <string name="profile_sos2_name">Nama kontak SOS 2</string>
@@ -354,9 +353,9 @@
     <string name="profile_medical_notes">Catatan medis (alergi, obat, kondisi)</string>
     <string name="profile_save">Simpan</string>
     <string name="profile_saved">Data darurat disimpan</string>
-    <string name="profile_trips_title">Riwayat &amp; Log Perjalanan</string>
+    <string name="profile_trips_title">Riwayat & Log Perjalanan</string>
     <string name="profile_trips_empty">Belum ada perjalanan. Aktifkan Pelacakan GPS di tab Peta.</string>
-    <string name="profile_stats_title">Statistik &amp; Pencapaian</string>
+    <string name="profile_stats_title">Statistik & Pencapaian</string>
     <string name="stat_distance">Total jarak</string>
     <string name="stat_trips">Perjalanan</string>
     <string name="stat_time">Waktu berkendara</string>
