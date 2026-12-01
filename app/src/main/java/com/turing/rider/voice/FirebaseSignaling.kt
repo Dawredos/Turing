@@ -24,7 +24,7 @@ import org.json.JSONObject
  *
  * Semua callback [Listener] dipanggil dari main thread SDK; pemanggil harus memindahkannya ke thread kerjanya sendiri.
  */
-internal class FirebaseSignaling(
+class FirebaseSignaling(
     private val room: String,
     private val selfId: String,
     private val listener: Listener
