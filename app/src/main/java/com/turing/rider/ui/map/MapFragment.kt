@@ -319,8 +319,7 @@ class MapFragment : Fragment() {
             }
         }
 
-        // Pencarian: satu tombol bulat <-> kartu penuh
-        binding.btnSearchToggle.setOnClickListener { setSearchExpanded(true) }
+        // Pencarian: kolom selalu tampil di atas; tombol X menghapus teks + menutup daftar hasil
         binding.btnCollapseSearch.setOnClickListener { setSearchExpanded(false) }
 
         // Kartu navigasi: ketuk untuk beralih ringkas/lengkap
@@ -372,15 +371,15 @@ class MapFragment : Fragment() {
     private fun setSearchExpanded(expand: Boolean) {
         searchExpanded = expand
         TransitionManager.beginDelayedTransition(binding.topBar, AutoTransition().setDuration(160))
-        binding.btnSearchToggle.isVisible = !expand && !focusMode
-        binding.cardSearch.isVisible = expand
         if (expand) {
             binding.etSearch.requestFocus()
             val imm = requireContext().getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
             imm.showSoftInput(binding.etSearch, InputMethodManager.SHOW_IMPLICIT)
         } else {
             binding.etSearch.text?.clear()
+            binding.etSearch.clearFocus()
             viewModel.clearSearch()
+            binding.layoutResults.isVisible = false
             hideKeyboard()
         }
     }
@@ -390,12 +389,12 @@ class MapFragment : Fragment() {
         TransitionManager.beginDelayedTransition(binding.topBar, AutoTransition().setDuration(160))
         if (on) {
             if (searchExpanded) setSearchExpanded(false)
-            // Hanya tombol cari yang disembunyikan; SOS/Sembunyikan/Lokasiku di bilah atas tetap tampil
-            binding.btnSearchToggle.isVisible = false
+            // Hanya kolom cari yang disembunyikan; SOS/Sembunyikan/Lokasiku tetap tampil (naik ke paling atas)
+            binding.cardSearch.isVisible = false
             sheetBehavior.isHideable = true
             sheetBehavior.state = BottomSheetBehavior.STATE_HIDDEN
         } else {
-            binding.btnSearchToggle.isVisible = !searchExpanded
+            binding.cardSearch.isVisible = true
             sheetBehavior.isHideable = false
             sheetBehavior.state = BottomSheetBehavior.STATE_COLLAPSED
         }
@@ -428,6 +427,7 @@ class MapFragment : Fragment() {
     }
 
     private fun doSearch() {
+        searchExpanded = true // izinkan daftar hasil tampil (lihat renderSearch)
         hideKeyboard()
         viewModel.search(binding.etSearch.text?.toString().orEmpty())
     }
