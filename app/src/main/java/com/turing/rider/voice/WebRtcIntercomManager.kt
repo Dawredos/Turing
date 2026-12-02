@@ -52,6 +52,7 @@ object WebRtcConfig {
         TurnServer("turn:free.expressturn.com:3478?transport=tcp", EXPRESS_USER, EXPRESS_PASS)
     )
 
+<<<<<<< HEAD
     /**
      * TURN Cloudflare (disarankan): URL Worker yang membuat kredensial berumur pendek (lihat cloudflare-worker/turn-worker.js).
      * Kosong = tidak dipakai. [TURN_APP_KEY] harus sama dengan variabel APP_KEY di Worker.
@@ -59,6 +60,8 @@ object WebRtcConfig {
     const val TURN_ENDPOINT_URL = ""
     const val TURN_APP_KEY = ""
 
+=======
+>>>>>>> f51bf6293f7d97a0a098328f90279a9573dca7b5
     /** Batas atas bitrate Opus yang diumumkan di SDP. Bitrate aktual diatur per mode: [AudioQualityMode.sendBitrateBps]. */
     const val OPUS_CEILING_BPS = 64_000
 
