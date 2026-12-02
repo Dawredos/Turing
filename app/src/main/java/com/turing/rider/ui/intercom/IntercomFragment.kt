@@ -1,6 +1,7 @@
 package com.turing.rider.ui.intercom
 
 import android.content.Intent
+import com.turing.rider.ui.common.BackgroundSetupDialog
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -292,6 +293,7 @@ class IntercomFragment : Fragment() {
         val missing = PermissionHelper.missingPermissions(requireContext())
         if (PermissionHelper.intercomMissing(requireContext()).isEmpty()) {
             IntercomService.start(requireContext())
+            BackgroundSetupDialog.showIfNeeded(requireContext(), parentFragmentManager)
         } else {
             permissionLauncher.launch(missing)
         }

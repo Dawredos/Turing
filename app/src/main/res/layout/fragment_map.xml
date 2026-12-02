@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Peta penuh layar. Semua panel bisa diciutkan agar peta tetap terlihat:
-   - Bilah atas   : Cari (kiri) + SOS / Sembunyikan / Lokasiku (kanan), tetap di atas
-   - Pencarian    : tombol bulat kecil (kiri atas) -> membuka kartu pencarian di bawah bilah
+   - Bilah atas   : kolom "Cari tujuan..." paling atas, lalu SOS / Sembunyikan / Lokasiku tepat di bawahnya
+   - Pencarian    : kolom selalu tampil; daftar hasil terbuka sebagai kartu di bawah kolom
    - Dok bawah    : BottomSheet (kecepatan ringkas -> tarik/ketuk untuk GPS + Radar Rombongan)
    - Kartu navigasi: ringkas satu baris, ketuk untuk detail
    - Kartu teman   : muncul hanya saat marker teman diketuk, menempel di atas dok bawah (anchor)
@@ -32,10 +32,13 @@
         android:visibility="gone" />
 
     <!--
-      ATAS: bilah aksi tetap (Cari, SOS, Sembunyikan, Lokasiku).
-      Semua anak di-anchor ke TOP parent: tidak ada constraint ke dok bawah, dan tidak ada kode yang
-      menggeser translationY/margin saat BottomSheet ditarik. Inset status bar sudah ditangani
-      MainActivity (padding root), jadi cukup margin 12dp.
+      ATAS (urutan dari atas ke bawah):
+        1. Kolom pencarian "Cari tujuan..." : selalu tampil, paling atas (di bawah status bar)
+        2. Tombol aksi SOS / Sembunyikan (mata) / Lokasiku : tepat di bawah kolom pencarian, rata kanan
+        3. Daftar hasil pencarian : kartu terpisah di bawah kolom pencarian, menimpa tombol aksi hanya saat terbuka
+      Semua anak di-constraint ke TOP parent / ke sesamanya; tidak ada constraint ke dok bawah dan tidak ada kode
+      yang menggeser translationY/margin saat BottomSheet ditarik. Inset status bar sudah ditangani MainActivity
+      (padding root), jadi cukup margin 12dp.
     -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/topBar"
@@ -46,132 +49,77 @@
         android:clipChildren="false"
         android:clipToPadding="false">
 
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/btnSearchToggle"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginTop="4dp"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
-            android:clickable="true"
-            android:contentDescription="@string/search_go"
-            android:focusable="true"
-            app:cardCornerRadius="24dp">
-
-            <ImageView
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:layout_gravity="center"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_search"
-                app:tint="@color/turing_dark" />
-        </com.google.android.material.card.MaterialCardView>
-
+        <!-- 1. Kolom pencarian (paling atas) -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/cardSearch"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:visibility="gone"
             app:cardCornerRadius="24dp"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/layoutControls">
+            app:layout_constraintTop_toTopOf="parent">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical">
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingEnd="4dp">
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="4dp">
+                <EditText
+                    android:id="@+id/etSearch"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:background="@null"
+                    android:hint="@string/search_hint"
+                    android:imeOptions="actionSearch"
+                    android:importantForAutofill="no"
+                    android:inputType="text"
+                    android:maxLines="1"
+                    android:textColor="@color/turing_text_primary"
+                    android:textColorHint="@color/turing_text_secondary"
+                    android:textSize="16sp" />
 
-                    <EditText
-                        android:id="@+id/etSearch"
-                        android:layout_width="0dp"
-                        android:layout_height="48dp"
-                        android:layout_weight="1"
-                        android:background="@null"
-                        android:hint="@string/search_hint"
-                        android:imeOptions="actionSearch"
-                        android:importantForAutofill="no"
-                        android:inputType="text"
-                        android:maxLines="1"
-                        android:textColor="@color/turing_text_primary"
-                        android:textColorHint="@color/turing_text_secondary"
-                        android:textSize="16sp" />
+                <ImageButton
+                    android:id="@+id/btnSearch"
+                    android:layout_width="44dp"
+                    android:layout_height="48dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/search_go"
+                    android:src="@drawable/ic_search"
+                    app:tint="@color/turing_dark" />
 
-                    <ImageButton
-                        android:id="@+id/btnSearch"
-                        android:layout_width="44dp"
-                        android:layout_height="48dp"
-                        android:background="?attr/selectableItemBackgroundBorderless"
-                        android:contentDescription="@string/search_go"
-                        android:src="@drawable/ic_search"
-                        app:tint="@color/turing_dark" />
+                <ImageButton
+                    android:id="@+id/btnPickOnMap"
+                    android:layout_width="44dp"
+                    android:layout_height="48dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/search_pick_map"
+                    android:src="@drawable/ic_destination_pin" />
 
-                    <ImageButton
-                        android:id="@+id/btnPickOnMap"
-                        android:layout_width="44dp"
-                        android:layout_height="48dp"
-                        android:background="?attr/selectableItemBackgroundBorderless"
-                        android:contentDescription="@string/search_pick_map"
-                        android:src="@drawable/ic_destination_pin" />
-
-                    <ImageButton
-                        android:id="@+id/btnCollapseSearch"
-                        android:layout_width="44dp"
-                        android:layout_height="48dp"
-                        android:background="?attr/selectableItemBackgroundBorderless"
-                        android:contentDescription="@string/panel_collapse"
-                        android:src="@drawable/ic_close"
-                        app:tint="@color/turing_text_secondary" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:id="@+id/layoutResults"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:visibility="gone">
-
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:background="@color/turing_outline" />
-
-                    <TextView
-                        android:id="@+id/tvSearchStatus"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:padding="14dp"
-                        android:textAppearance="@style/TextAppearance.Turing.Body"
-                        android:textSize="14sp"
-                        android:visibility="gone" />
-
-                    <ListView
-                        android:id="@+id/lvResults"
-                        android:layout_width="match_parent"
-                        android:layout_height="220dp"
-                        android:visibility="gone" />
-                </LinearLayout>
+                <ImageButton
+                    android:id="@+id/btnCollapseSearch"
+                    android:layout_width="44dp"
+                    android:layout_height="48dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/search_clear"
+                    android:src="@drawable/ic_close"
+                    app:tint="@color/turing_text_secondary" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Tombol kontrol: tetap di atas, tidak ikut bergerak bersama dok bawah -->
+        <!-- 2. Tombol aksi: tepat di bawah kolom pencarian, tidak ikut bergerak bersama dok bawah -->
         <LinearLayout
             android:id="@+id/layoutControls"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
             android:gravity="end|center_vertical"
             android:orientation="horizontal"
             app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toTopOf="parent">
+            app:layout_constraintTop_toBottomOf="@id/cardSearch">
 
             <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
                 android:id="@+id/fabSos"
@@ -203,6 +151,40 @@
                 app:fabSize="mini"
                 app:tint="@color/turing_dark" />
         </LinearLayout>
+
+        <!-- 3. Hasil pencarian: dideklarasikan terakhir agar tergambar DI ATAS tombol aksi saat terbuka -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/layoutResults"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:visibility="gone"
+            app:cardCornerRadius="20dp"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/cardSearch">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvSearchStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:padding="14dp"
+                    android:textAppearance="@style/TextAppearance.Turing.Body"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+
+                <ListView
+                    android:id="@+id/lvResults"
+                    android:layout_width="match_parent"
+                    android:layout_height="220dp"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
     </androidx.constraintlayout.widget.ConstraintLayout>
 
     <!--

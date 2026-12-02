@@ -8,7 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.turing.rider.R
 import com.turing.rider.data.TripEntity
 import com.turing.rider.data.TuringDatabase
-import com.turing.rider.location.LocationTracker
+import com.turing.rider.location.LocationHub
 import com.turing.rider.location.TrackingState
 import com.turing.rider.navigation.NavState
 import com.turing.rider.navigation.NavStatus
@@ -27,6 +27,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -41,7 +42,10 @@ import kotlin.math.max
 
 class MapViewModel(private val app: Application) : AndroidViewModel(app) {
 
-    private val tracker = LocationTracker(app)
+    // GPS dimiliki LocationHub (hidup selama LocationService), bukan ViewModel ini. Harus siap sebelum 'state' di bawah.
+    init {
+        LocationHub.init(app)
+    }
 
     // ---- log perjalanan (Profil) ----
     private val tripDao = TuringDatabase.get(app).tripDao()
@@ -50,8 +54,8 @@ class MapViewModel(private val app: Application) : AndroidViewModel(app) {
     private var trackedMs = 0L
     private var segStartMs = 0L // elapsedRealtime segmen pelacakan aktif; 0 = berhenti
 
-    val state: StateFlow<TrackingState> = tracker.state
-    val points: List<GeoPoint> get() = tracker.points
+    val state: StateFlow<TrackingState> = LocationHub.state
+    val points: List<GeoPoint> get() = LocationHub.points
 
     // ---- Radar rombongan ----
     private val radarController = RadarController(app, viewModelScope)
@@ -79,12 +83,25 @@ class MapViewModel(private val app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            tracker.state.map { it.lastLocation }.filterNotNull().collect(::onLocation)
+            state.map { it.lastLocation }.filterNotNull().distinctUntilChanged().collect(::onLocation)
+        }
+        // GPS berhenti dari mana pun (termasuk tombol "Hentikan" di notifikasi): tutup segmen + simpan perjalanan
+        viewModelScope.launch {
+            state.map { it.isTracking }.distinctUntilChanged().collect { tracking ->
+                if (!tracking) {
+                    closeSegment()
+                    saveTrip()
+                }
+            }
+        }
+        // Tombol "Hentikan" di notifikasi: radar ikut dimatikan
+        viewModelScope.launch {
+            LocationHub.stopAllRequests.collect { radarController.setEnabled(false) }
         }
     }
 
     fun start(): Boolean {
-        val ok = tracker.start()
+        val ok = LocationHub.start()
         if (ok && segStartMs == 0L) {
             segStartMs = SystemClock.elapsedRealtime()
             if (tripStartMs == 0L) tripStartMs = System.currentTimeMillis()
@@ -93,7 +110,7 @@ class MapViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun stop() {
-        tracker.stop()
+        LocationHub.stop()
         closeSegment()
         saveTrip()
     }
@@ -101,10 +118,10 @@ class MapViewModel(private val app: Application) : AndroidViewModel(app) {
     fun resetTrip() {
         closeSegment()
         saveTrip()
-        tracker.resetTrip()
+        LocationHub.resetTrip()
         tripStartMs = 0L
         trackedMs = 0L
-        if (tracker.state.value.isTracking) {
+        if (state.value.isTracking) {
             segStartMs = SystemClock.elapsedRealtime()
             tripStartMs = System.currentTimeMillis()
         }
@@ -118,12 +135,12 @@ class MapViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     private fun saveTrip() {
-        val s = tracker.state.value
+        val s = state.value
         if (tripStartMs == 0L || s.tripMeters < MIN_TRIP_M) return
         val t = TripEntity(tripStartMs, System.currentTimeMillis(), s.tripMeters, s.maxSpeedKmh, trackedMs)
         ioScope.launch { tripDao.upsert(t) } // id = waktu mulai, jadi simpan berulang hanya memperbarui
     }
-    fun fetchLastKnown(onResult: (Location?) -> Unit) = tracker.fetchLastKnown(onResult)
+    fun fetchLastKnown(onResult: (Location?) -> Unit) = LocationHub.fetchLastKnown(onResult)
 
     // ---------------------------------------------------------------- pencarian tujuan
 
@@ -137,7 +154,7 @@ class MapViewModel(private val app: Application) : AndroidViewModel(app) {
         _search.value = SearchUi(visible = true, loading = true)
         searchJob = viewModelScope.launch {
             try {
-                val near = tracker.state.value.lastLocation?.let { GeoPoint(it.latitude, it.longitude) }
+                val near = state.value.lastLocation?.let { GeoPoint(it.latitude, it.longitude) }
                 val results = withContext(Dispatchers.IO) { NominatimClient.search(q, near) }
                 _search.value = SearchUi(
                     visible = true,
@@ -189,7 +206,7 @@ class MapViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     private fun onLocation(loc: Location) {
-        radarController.onOwnLocation(loc)
+        // Radar mengumpulkan fix-nya sendiri dari LocationHub; di sini hanya navigasi
         updateNavProgress(loc)
     }
 
@@ -211,7 +228,7 @@ class MapViewModel(private val app: Application) : AndroidViewModel(app) {
                 etaMillis = now + (route.durationSeconds * 1000).toLong()
             )
         }
-        tracker.state.value.lastLocation?.let(::updateNavProgress)
+        state.value.lastLocation?.let(::updateNavProgress)
     }
 
     private fun updateNavProgress(loc: Location) {
@@ -289,15 +306,15 @@ class MapViewModel(private val app: Application) : AndroidViewModel(app) {
 
     /** Titik awal rute: posisi GPS terkini, lalu lokasi terakhir yang diketahui, lalu tunggu fix pertama (maks 8 dtk). */
     private suspend fun awaitOrigin(): GeoPoint? {
-        tracker.state.value.lastLocation?.let { return GeoPoint(it.latitude, it.longitude) }
+        state.value.lastLocation?.let { return GeoPoint(it.latitude, it.longitude) }
 
         val lastKnown = suspendCancellableCoroutine<Location?> { cont ->
-            tracker.fetchLastKnown { if (cont.isActive) cont.resume(it) }
+            LocationHub.fetchLastKnown { if (cont.isActive) cont.resume(it) }
         }
         if (lastKnown != null) return GeoPoint(lastKnown.latitude, lastKnown.longitude)
 
         val fix = withTimeoutOrNull(8_000L) {
-            tracker.state.map { it.lastLocation }.filterNotNull().first()
+            state.map { it.lastLocation }.filterNotNull().first()
         }
         return fix?.let { GeoPoint(it.latitude, it.longitude) }
     }
@@ -305,7 +322,7 @@ class MapViewModel(private val app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         closeSegment()
         saveTrip()
-        tracker.stop()
+        LocationHub.stop()
         radarController.shutdown()
     }
 

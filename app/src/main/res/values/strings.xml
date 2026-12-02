@@ -370,4 +370,48 @@
     <string name="ach_1000km">Klub 1.000 km</string>
     <string name="ach_first_friend">Punya Teman Touring</string>
     <string name="ach_squad">Rombongan Besar</string>
+
+    <!-- Pelacakan lokasi latar belakang -->
+    <string name="loc_channel_name">Pelacakan lokasi MyTuring</string>
+    <string name="loc_channel_desc">Menjaga GPS dan berbagi posisi rombongan tetap aktif saat layar mati</string>
+    <string name="loc_notif_title">MyTuring sedang melacak lokasi</string>
+    <string name="loc_notif_text">GPS aktif: kecepatan, perjalanan, dan posisi rombongan terus diperbarui</string>
+    <string name="loc_notif_stop">Hentikan</string>
+    <string name="bg_loc_title">Izinkan lokasi di latar belakang</string>
+    <string name="bg_loc_message">Agar posisi Anda tetap terkirim ke rombongan saat layar mati atau aplikasi dibuka di latar, MyTuring perlu izin lokasi \"Selalu izinkan\".\n\nDi Android 11 ke atas, Anda akan dibawa ke halaman pengaturan: pilih \"Selalu izinkan\". Jika ditolak, aplikasi tetap berfungsi selama layar menyala.</string>
+    <string name="bg_loc_continue">Lanjutkan</string>
+    <string name="bg_loc_later">Nanti</string>
+    <string name="bg_loc_denied_info">Izin latar belakang tidak diberikan. Aplikasi tetap berfungsi selama layar menyala.</string>
+    <string name="bg_loc_granted_info">Izin lokasi latar belakang aktif.</string>
+
+    <!-- Pengaturan: pelacakan di latar belakang (Profil) -->
+    <string name="profile_bg_title">Pelacakan di latar belakang</string>
+    <string name="profile_bg_loc_granted">Lokasi latar belakang: diizinkan</string>
+    <string name="profile_bg_loc_denied">Lokasi latar belakang: belum diizinkan (aplikasi hanya akurat saat layar menyala)</string>
+    <string name="profile_bg_loc_na">Lokasi latar belakang: tidak perlu di versi Android ini</string>
+    <string name="profile_bg_battery_ok">Optimasi baterai: dikecualikan</string>
+    <string name="profile_bg_battery_on">Optimasi baterai: aktif (sistem bisa membatasi aplikasi saat layar mati)</string>
+    <string name="profile_bg_btn_location">Izinkan lokasi latar belakang</string>
+    <string name="profile_bg_btn_battery">Kecualikan dari optimasi baterai</string>
+    <string name="profile_bg_guide">Jika posisi masih tersendat saat layar mati:\n• Xiaomi/Redmi/POCO: Keamanan > Izin > Mulai otomatis (aktifkan MyTuring), lalu Info aplikasi > Hemat baterai > Tanpa batasan.\n• Oppo/Realme/OnePlus: Info aplikasi > Penggunaan baterai > Izinkan aktivitas latar belakang, dan aktifkan Mulai otomatis.\n• Vivo/iQOO: Info aplikasi > Baterai > Aktivitas latar belakang > Izinkan; aktifkan Mulai otomatis.\n• Samsung: Pengaturan > Baterai > Batas penggunaan latar belakang > keluarkan MyTuring dari \"Aplikasi tidur\" / \"Aplikasi tidur mendalam\".</string>
+    <string name="profile_bg_battery_failed">Halaman pengaturan baterai tidak tersedia di perangkat ini.</string>
+
+    <!-- Daftar periksa pengaturan latar belakang -->
+    <string name="setup_title">Agar tidak terputus saat layar mati</string>
+    <string name="setup_intro">Beberapa ponsel (Xiaomi, Oppo, Vivo, Samsung) menghentikan aplikasi di latar belakang. Atur satu per satu; semuanya opsional dan bisa dibuka lagi dari Profil.</string>
+    <string name="setup_item_pending">○ %1$s</string>
+    <string name="setup_item_ok">✓ %1$s</string>
+    <string name="setup_action">Atur</string>
+    <string name="setup_later">Nanti</string>
+    <string name="setup_done">Selesai</string>
+    <string name="setup_never">Jangan tampilkan lagi</string>
+    <string name="setup_bgloc_title">Lokasi latar belakang</string>
+    <string name="setup_bgloc_desc">Pilih \"Selalu izinkan\" agar posisi tetap terkirim saat layar mati.</string>
+    <string name="setup_battery_title">Abaikan optimasi baterai</string>
+    <string name="setup_battery_desc">Mencegah sistem menidurkan GPS dan interkom. Akan muncul dialog Izinkan/Tolak dari sistem.</string>
+    <string name="setup_data_title">Data latar belakang tanpa batasan</string>
+    <string name="setup_data_desc">Hemat Data aktif dan memblokir koneksi saat aplikasi di latar. Aktifkan \"Data tanpa batasan\" untuk MyTuring.</string>
+    <string name="setup_autostart_title">Mulai otomatis (Autostart)</string>
+    <string name="setup_autostart_desc">Aktifkan MyTuring di daftar Mulai otomatis / Aplikasi tidur. Status ini tidak bisa dibaca aplikasi, jadi centang hanya menandai Anda sudah membukanya.</string>
+    <string name="profile_bg_btn_checklist">Buka daftar pengaturan latar belakang</string>
 </resources>

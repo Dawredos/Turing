@@ -10,5 +10,11 @@ data class TrackingState(
     /** Naik setiap kali perjalanan di-reset, agar UI tahu harus menggambar ulang jalur. */
     val tripId: Int = 0,
     val pointCount: Int = 0,
-    val lastLocation: Location? = null
+    /** Fix untuk speedometer/trip/navigasi (akurasi <= 30 m). Perilaku lama, tidak berubah. */
+    val lastLocation: Location? = null,
+    /**
+     * Fix untuk Radar Rombongan (akurasi <= 100 m). Salinan dengan kecepatan dan arah SUDAH terisi:
+     * bila perangkat tidak memberi speed/bearing, dihitung dari dua fix berurutan.
+     */
+    val radarFix: Location? = null
 )

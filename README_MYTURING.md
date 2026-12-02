@@ -163,3 +163,50 @@ Pasang:
 Struktur chat: `chats/<kodeRuang>/messages/<pushId>` (kode ruang = dua riderId diurutkan, digabung `_`), ditulis dengan `push()` +
 `ServerValue.TIMESTAMP`. `inbox/<rider>/<kodeRuang>` hanya petunjuk agar rider yang belum jadi teman tetap menemukan ruangnya.
 Path `messages/<rider>` (versi sebelumnya) dan `chats/<id>` (REST lama) tidak dipakai lagi dan boleh dihapus dari Rules.
+
+
+---
+
+# Perbaikan pelacakan GPS realtime
+
+## 7. Cara kerja baru
+- **LocationHub** (`location/LocationHub.kt`) memiliki satu `LocationTracker`. `MapViewModel` dan `RadarController` hanya
+  mengumpulkan `LocationHub.state`. `LocationService` (foreground service bertipe `location`, notifikasi ongoing + tombol
+  "Hentikan") hidup selama GPS aktif dan berhenti sendiri begitu GPS dimatikan.
+- **Radar Mode Internet** memakai Firebase SDK (database yang sama dengan chat): tulis `rooms/<room>/<riderId>`
+  (`la, lo, b, s, n, c, sos, t`; `t` = `ServerValue.TIMESTAMP`; `onDisconnect().removeValue()`), terima lewat
+  `ChildEventListener` pada `rooms/<room>` (key `webrtc` dan id sendiri diabaikan). Polling `pull()` dihapus.
+- **Kebijakan kirim** (`RadarConfig.kt`): bergeser >= 5 m, atau >= 3 dtk saat bergerak; jeda minimal 1,5 dtk;
+  detak 15 dtk saat diam; SOS seketika. Tambahan: kirim juga saat kecepatan berubah >= 1 m/s (mis. berhenti), agar
+  penerima tidak memperkirakan gerak setelah rider berhenti. Saat Firebase belum tersambung, kirim dilewati (dengan log)
+  supaya tidak ada antrean posisi basi yang membanjir setelah sinyal pulih.
+- **Kecepatan/arah**: bila `hasSpeed()`/`hasBearing()` false, dihitung dari dua fix berurutan. Radar menerima fix
+  sampai 100 m; batas 30 m hanya untuk jarak trip/speedometer.
+- **Penerima** (`ui/map/FriendMotion.kt`): marker digeser halus (800-3000 ms), dead reckoning maksimal 8 dtk
+  (kecepatan >= 3,6 km/jam dan arah diketahui), lompatan > 500 m langsung pindah.
+- Tombol **Kembali** di Peta saat GPS aktif kini memindahkan aplikasi ke latar (`moveTaskToBack`) alih-alih menutupnya.
+
+## 8. Rules Firebase
+Tidak ada perubahan Rules. Rules `rooms/$room` di bagian 2 sudah mengizinkan baca/tulis `rooms/<room>/<riderId>` dan
+listener pada `rooms/<room>`.
+
+## 9. Izin latar belakang & Doze
+- Dialog penjelasan muncul sekali setelah izin lokasi akurat diberikan; di Android 11+ pengguna dibawa ke pengaturan
+  untuk memilih "Selalu izinkan". Bila ditolak, aplikasi tetap jalan (layar dijaga menyala saat melacak).
+  Tab **Profil** -> kartu "Pelacakan di latar belakang" bisa meminta ulang.
+- Tombol "Kecualikan dari optimasi baterai" hanya bekerja saat ditekan. **Risiko Google Play**: izin
+  `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` dan `ACCESS_BACKGROUND_LOCATION` butuh deklarasi/pembenaran di Play Console
+  (lihat KDoc `BatteryOptimizationHelper` dan `BackgroundLocationPermission`). Untuk rilis Play yang aman, hapus izin
+  baterai dari manifest dan gunakan `openSettingsList()` saja.
+
+## 10. Log diagnostik
+`adb logcat -s MyTuring-Loc`: fix diterima, kirim ke Firebase (OK/GAGAL + waktu ack), terima dari teman (+latensi
+= waktu server sekarang - `t`), status koneksi, join/leave, siklus hidup service.
+
+
+## 12. TURN Cloudflare (interkom Internet di jaringan seluler/CGNAT)
+1. Cloudflare Dashboard -> Realtime -> TURN -> buat TURN key; catat **Turn Token ID** dan **API Token**.
+2. Workers & Pages -> buat Worker, tempel `cloudflare-worker/turn-worker.js`, tambah Secret: `TURN_KEY_ID`, `TURN_KEY_API_TOKEN`, `APP_KEY` (kata sandi acak).
+3. Isi `WebRtcConfig.TURN_ENDPOINT_URL` (URL `*.workers.dev`) dan `TURN_APP_KEY` (= APP_KEY) di `WebRtcIntercomManager.kt`.
+Kredensial berlaku 24 jam dan diambil tiap interkom dinyalakan (cache 6 jam). Log: `adb logcat -s MyTuring-WebRtc`.
+Biaya TURN: $0,05/GB keluar, 1.000 GB pertama gratis (cek halaman harga Cloudflare terbaru).

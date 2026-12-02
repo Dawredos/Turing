@@ -9,6 +9,8 @@
     <!-- Lokasi (GPS speedometer + syarat Nearby Connections) -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Lokasi saat aplikasi di latar. Diminta terpisah SETELAH izin akurat (Android 11+ wajib dua langkah). -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
 
     <!-- Bluetooth (legacy <= API 30) -->
     <uses-permission
@@ -42,6 +44,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Hanya dipakai bila pengguna menekan tombol "Kecualikan dari optimasi baterai" di Profil (lihat BatteryOptimizationHelper
+         untuk risiko kebijakan Google Play). -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <uses-feature android:name="android.hardware.location.gps" android:required="true" />
     <uses-feature android:name="android.hardware.microphone" android:required="true" />
@@ -80,6 +85,11 @@
             android:name=".service.IntercomService"
             android:exported="false"
             android:foregroundServiceType="microphone|connectedDevice" />
+
+        <service
+            android:name=".service.LocationService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
 
         <service
             android:name=".service.MusicService"

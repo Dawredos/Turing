@@ -14,6 +14,7 @@ import android.location.Location
 import android.location.LocationManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.transition.AutoTransition
 import android.transition.TransitionManager
 import android.provider.Settings
@@ -56,6 +57,7 @@ import com.turing.rider.service.IntercomService
 import com.turing.rider.service.IntercomStateHolder
 import com.turing.rider.service.IntercomStatus
 import com.turing.rider.service.IntercomTransport
+import com.turing.rider.ui.common.BackgroundSetupDialog
 import com.turing.rider.ui.common.RoomCodeDialog
 import com.turing.rider.util.IdFormat
 import com.turing.rider.util.PermissionHelper
@@ -99,7 +101,9 @@ class MapFragment : Fragment() {
     private lateinit var sheetBehavior: BottomSheetBehavior<LinearLayout>
     private var destMarker: Marker? = null
     private val friendMarkers = HashMap<String, Marker>()
+    private val friendMotions = HashMap<String, FriendMotion>() // id teman -> animasi gerak halus + dead reckoning
     private val friendIconKeys = HashMap<String, String>()
+    private var lastCardFrameAt = 0L
     private val searchAdapter by lazy { PlaceAdapter(requireContext()) }
     private val friendIcons by lazy { FriendMarkerIcons(requireContext()) }
 
@@ -319,8 +323,7 @@ class MapFragment : Fragment() {
             }
         }
 
-        // Pencarian: satu tombol bulat <-> kartu penuh
-        binding.btnSearchToggle.setOnClickListener { setSearchExpanded(true) }
+        // Pencarian: kolom selalu tampil di atas; tombol X menghapus teks + menutup daftar hasil
         binding.btnCollapseSearch.setOnClickListener { setSearchExpanded(false) }
 
         // Kartu navigasi: ketuk untuk beralih ringkas/lengkap
@@ -372,15 +375,15 @@ class MapFragment : Fragment() {
     private fun setSearchExpanded(expand: Boolean) {
         searchExpanded = expand
         TransitionManager.beginDelayedTransition(binding.topBar, AutoTransition().setDuration(160))
-        binding.btnSearchToggle.isVisible = !expand && !focusMode
-        binding.cardSearch.isVisible = expand
         if (expand) {
             binding.etSearch.requestFocus()
             val imm = requireContext().getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
             imm.showSoftInput(binding.etSearch, InputMethodManager.SHOW_IMPLICIT)
         } else {
             binding.etSearch.text?.clear()
+            binding.etSearch.clearFocus()
             viewModel.clearSearch()
+            binding.layoutResults.isVisible = false
             hideKeyboard()
         }
     }
@@ -390,12 +393,12 @@ class MapFragment : Fragment() {
         TransitionManager.beginDelayedTransition(binding.topBar, AutoTransition().setDuration(160))
         if (on) {
             if (searchExpanded) setSearchExpanded(false)
-            // Hanya tombol cari yang disembunyikan; SOS/Sembunyikan/Lokasiku di bilah atas tetap tampil
-            binding.btnSearchToggle.isVisible = false
+            // Hanya kolom cari yang disembunyikan; SOS/Sembunyikan/Lokasiku tetap tampil (naik ke paling atas)
+            binding.cardSearch.isVisible = false
             sheetBehavior.isHideable = true
             sheetBehavior.state = BottomSheetBehavior.STATE_HIDDEN
         } else {
-            binding.btnSearchToggle.isVisible = !searchExpanded
+            binding.cardSearch.isVisible = true
             sheetBehavior.isHideable = false
             sheetBehavior.state = BottomSheetBehavior.STATE_COLLAPSED
         }
@@ -428,6 +431,7 @@ class MapFragment : Fragment() {
     }
 
     private fun doSearch() {
+        searchExpanded = true // izinkan daftar hasil tampil (lihat renderSearch)
         hideKeyboard()
         viewModel.search(binding.etSearch.text?.toString().orEmpty())
     }
@@ -671,6 +675,7 @@ class MapFragment : Fragment() {
         }
         // Radar butuh posisi GPS
         if (!viewModel.state.value.isTracking) tryStartTracking()
+        maybeAskBackgroundLocation() // radar adalah alasan utama butuh lokasi di latar belakang
         val r = viewModel.radar.value
         if (r.mode == RadarMode.OFFLINE_P2P && !r.p2pLinkActive && !radarIntercomAsked) {
             radarIntercomAsked = true
@@ -831,9 +836,11 @@ class MapFragment : Fragment() {
                     map.overlays.add(this)
                 }
             }
-            marker.position = GeoPoint(f.lat, f.lon)
-
             val online = f.isOnline(now)
+            // Fix baru: geser halus dari posisi tampil saat ini (bukan teleport); lihat FriendMotion
+            val fid = f.id
+            friendMotions.getOrPut(fid) { FriendMotion(marker, map) { onFriendFrame(fid) } }.onFix(f, online)
+
             val selected = f.id == selectedFriendId
             val bearing = if (online) f.bearing else -1f
             val key = "${f.name}|${f.color}|$online|$selected|${if (bearing >= 0f) (bearing / 15f).toInt() else -1}|${f.sos}"
@@ -847,9 +854,19 @@ class MapFragment : Fragment() {
             marker.alpha = if (f.sos && (now / 1000) % 2 == 0L) 0.45f else 1f
         }
         friendMarkers.keys.filter { it !in seen }.forEach { id ->
+            friendMotions.remove(id)?.cancel()
             friendMarkers.remove(id)?.let { map.overlays.remove(it) }
             friendIconKeys.remove(id)
         }
+    }
+
+    /** Dipanggil tiap frame animasi: kartu teman terpilih ikut diperbarui live (maks. ~4x/detik). */
+    private fun onFriendFrame(id: String) {
+        if (id != selectedFriendId) return
+        val nowE = SystemClock.elapsedRealtime()
+        if (nowE - lastCardFrameAt < CARD_REFRESH_MS) return
+        lastCardFrameAt = nowE
+        renderFriendCard()
     }
 
     private fun selectedFriend(): Friend? {
@@ -910,7 +927,10 @@ class MapFragment : Fragment() {
         val me = viewModel.state.value.lastLocation
         if (me != null) {
             val out = FloatArray(1)
-            Location.distanceBetween(me.latitude, me.longitude, f.lat, f.lon, out)
+            val motion = friendMotions[f.id] // posisi yang sedang tampil di peta (ikut bergerak), bukan fix terakhir
+            val lat = motion?.shownLat ?: f.lat
+            val lon = motion?.shownLon ?: f.lon
+            Location.distanceBetween(me.latitude, me.longitude, lat, lon, out)
             b.tvFriendDistance.isVisible = true
             b.tvFriendDistance.text = getString(R.string.friend_distance, IdFormat.distanceAuto(out[0].toDouble()))
         } else {
@@ -1036,7 +1056,16 @@ class MapFragment : Fragment() {
             return
         }
         followUser = true
-        if (!viewModel.start()) setSwitchSilently(binding.switchGps, false, switchListener)
+        if (!viewModel.start()) {
+            setSwitchSilently(binding.switchGps, false, switchListener)
+        } else {
+            maybeAskBackgroundLocation()
+        }
+    }
+
+    /** Satu dialog daftar periksa (izin lokasi latar, baterai, Hemat Data, autostart); maks. sekali sehari, tidak memblokir. */
+    private fun maybeAskBackgroundLocation() {
+        BackgroundSetupDialog.showIfNeeded(requireContext(), parentFragmentManager)
     }
 
     private fun isGpsEnabled(ctx: Context): Boolean {
@@ -1132,11 +1161,17 @@ class MapFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        friendMotions.values.forEach { it.cancel() } // hentikan semua ValueAnimator sebelum view dilepas
+        friendMotions.clear()
         binding.mapView.onDetach()
         friendMarkers.clear()
         friendIconKeys.clear()
         destMarker = null
         super.onDestroyView()
         _binding = null
+    }
+
+    private companion object {
+        const val CARD_REFRESH_MS = 250L
     }
 }

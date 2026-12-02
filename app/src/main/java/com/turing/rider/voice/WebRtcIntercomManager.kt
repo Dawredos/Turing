@@ -31,19 +31,42 @@ import kotlin.math.pow
 
 /** Pengaturan WebRTC Interkom Internet. Tanpa server sendiri: STUN publik Google + signaling Firebase. */
 object WebRtcConfig {
+    /** STUN publik gratis (NAT traversal). Cukup untuk NAT yang "ramah"; lihat catatan TURN di bawah. */
     val STUN_URLS = listOf(
         "stun:stun.l.google.com:19302",
         "stun:stun1.l.google.com:19302",
         "stun:stun2.l.google.com:19302"
     )
 
+    /**
+     * Opsional: TURN (relay) sebagai cadangan jika dua ponsel di balik NAT simetris/CGNAT yang tidak bisa
+     * ditembus STUN. Kosong = murni STUN (gratis, 100% serverless). Contoh isi:
+     * TurnServer("turn:host:443?transport=tcp", "user", "pass")
+     */
     data class TurnServer(val url: String, val username: String, val credential: String)
-    val TURN_SERVERS: List<TurnServer> = emptyList()
+    // ExpressTURN (mode Free). Secret Key dari dashboard TIDAK dipakai dan jangan ditaruh di aplikasi.
+    private const val EXPRESS_USER = "000000002111555563"
+    private const val EXPRESS_PASS = "soV8Env7HjFYt0TcGEDQfbEIgJY="
+    val TURN_SERVERS: List<TurnServer> = listOf(
+        TurnServer("turn:free.expressturn.com:3478", EXPRESS_USER, EXPRESS_PASS),
+        TurnServer("turn:free.expressturn.com:3478?transport=tcp", EXPRESS_USER, EXPRESS_PASS)
+    )
 
+    /**
+     * TURN Cloudflare (disarankan): URL Worker yang membuat kredensial berumur pendek (lihat cloudflare-worker/turn-worker.js).
+     * Kosong = tidak dipakai. [TURN_APP_KEY] harus sama dengan variabel APP_KEY di Worker.
+     */
+    const val TURN_ENDPOINT_URL = ""
+    const val TURN_APP_KEY = ""
+
+    /** Batas atas bitrate Opus yang diumumkan di SDP. Bitrate aktual diatur per mode: [AudioQualityMode.sendBitrateBps]. */
     const val OPUS_CEILING_BPS = 64_000
 
+    /** Signaling putus lebih lama dari ini (dan belum ada audio P2P) = status GAGAL. */
     internal const val SIGNALING_FAIL_MS = 15_000L
+    /** Jumlah koneksi rider yang gagal berturut-turut (tanpa pernah tersambung) sebelum status GAGAL. */
     internal const val MAX_LINK_FAILURES = 2
+    /** Mode STABIL: kehilangan paket per jendela 5 dtk yang memicu penambahan buffer, dan langkahnya (detik). */
     internal const val LOSS_RAISE_PACKETS = 5L
     internal const val JITTER_STEP_S = 0.25
 
@@ -56,6 +79,19 @@ object WebRtcConfig {
     internal const val DISCONNECT_GRACE_MS = 8_000L
 }
 
+/**
+ * Interkom Internet 100% serverless: audio WebRTC peer-to-peer (Opus + DTLS-SRTP), signaling lewat
+ * Firebase Realtime Database ([FirebaseSignaling]).
+ *
+ * Topologi mesh: tiap pasang rider punya satu PeerConnection. Rider ber-id LEBIH BESAR selalu yang
+ * mengirim offer, jadi tidak pernah terjadi tabrakan offer (glare) dan tidak perlu server penengah.
+ *
+ * Mikrofon dan speaker dikelola WebRTC (JavaAudioDeviceModule): jangan jalankan AudioEngine
+ * bersamaan dengan kelas ini (keduanya membutuhkan mikrofon).
+ *
+ * Threading: seluruh logika berjalan di satu thread internal; [Listener] dipanggil dari thread itu.
+ * Semua fungsi publik aman dipanggil dari thread mana pun dan tidak memblokir.
+ */
 class WebRtcIntercomManager(
     context: Context,
     private val room: String,
@@ -65,8 +101,11 @@ class WebRtcIntercomManager(
 ) : FirebaseSignaling.Listener {
 
     interface Listener {
+        /** true = tersambung ke Firebase (signaling). Audio P2P tetap berjalan walau ini terputus. */
         fun onSignalingChanged(connected: Boolean)
+        /** Rider yang audionya benar-benar sudah tersambung langsung P2P. */
         fun onPeersChanged(peers: List<Peer>)
+        /** Status sambungan ke ruang: Menyambung / Tersambung / Gagal (UI menawarkan Coba lagi). */
         fun onNetStatus(status: NetStatus)
         fun onActivity(transmitting: Boolean, incoming: Boolean)
         fun onError(message: String)
@@ -105,6 +144,7 @@ class WebRtcIntercomManager(
 
     private val exec = Executors.newSingleThreadScheduledExecutor { Thread(it, "MyTuring-WebRtc") }
 
+    // --- hanya disentuh dari thread [exec] ---
     private var started = false
     private var stopped = false
     private var factory: PeerConnectionFactory? = null
@@ -135,6 +175,8 @@ class WebRtcIntercomManager(
     @Volatile private var muted = false
     @Volatile private var boostPercent = BoostScale.DEFAULT_PERCENT
 
+    // ---------------------------------------------------------------- API publik
+
     fun start() = post { doStart() }
 
     fun stop() = post { doStop() }
@@ -144,6 +186,7 @@ class WebRtcIntercomManager(
         post { localTrack?.setEnabled(!value) }
     }
 
+    /** Ganti mode kualitas seketika, tanpa menyambung ulang. */
     fun setAudioMode(mode: AudioQualityMode) {
         audioMode = mode
         post {
@@ -153,10 +196,13 @@ class WebRtcIntercomManager(
         }
     }
 
+    /** Penguat 0..300% (sama dengan slider di UI). Digital gain pada suara rider lain, maksimal +20 dB. */
     fun setBoostPercent(percent: Int) {
         boostPercent = percent.coerceIn(0, BoostScale.MAX_PERCENT)
         post { links.values.forEach(::applyGain) }
     }
+
+    // ---------------------------------------------------------------- siklus hidup
 
     private fun doStart() {
         if (started || stopped) return
@@ -170,8 +216,10 @@ class WebRtcIntercomManager(
             }
 
             val module = JavaAudioDeviceModule.builder(appContext)
+                // AEC/NS software WebRTC: konsisten di semua ponsel (AEC hardware sering buruk)
                 .setUseHardwareAcousticEchoCanceler(false)
                 .setUseHardwareNoiseSuppressor(false)
+                // Volume media + speaker, sama seperti AudioEngine (suara bisa sangat keras)
                 .setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -213,10 +261,11 @@ class WebRtcIntercomManager(
             return
         }
 
+        TurnCredentials.refreshIfNeeded() // blocking singkat (maks. ~3 dtk) di thread WebRTC; gagal = STUN saja
         signalingDownSince = SystemClock.elapsedRealtime()
-        Log.i(TAG, "[$room] CONNECTING: memulai interkom internet, self=$selfId sesi=$session")
-        updateStatus()
-        signaling.announce(selfName, session)
+        Log.i(TAG, "[$room] CONNECTING: memulai interkom internet, self=$selfId sesi=$session stun=${WebRtcConfig.STUN_URLS}")
+        updateStatus() // CONNECTING
+        signaling.announce(selfName, session) // dicatat dulu; ditulis begitu tersambung
         signaling.start()
 
         exec.scheduleWithFixedDelay(
@@ -234,7 +283,7 @@ class WebRtcIntercomManager(
         if (stopped) return
         stopped = true
         Log.i(TAG, "[$room] DISCONNECTED: interkom internet dihentikan")
-        signaling.stop()
+        signaling.stop() // hapus kehadiran kita -> rider lain menutup koneksi ke kita
         links.keys.toList().forEach { closeLink(it, notify = false) }
         links.clear()
         presence.clear()
@@ -256,6 +305,8 @@ class WebRtcIntercomManager(
         listener.onError(message)
     }
 
+    // ---------------------------------------------------------------- jam server & kehadiran
+
     private fun heartbeat() {
         signaling.announce(selfName, session)
     }
@@ -274,6 +325,8 @@ class WebRtcIntercomManager(
     private fun serverNow() = System.currentTimeMillis() + clockOffset
 
     private fun isFresh(p: PeerInfo) = serverNow() - p.ts <= WebRtcConfig.PRESENCE_TTL_MS
+
+    // ---------------------------------------------------------------- FirebaseSignaling.Listener
 
     override fun onStateChanged(state: FirebaseSignaling.State, detail: String) {
         Log.i(TAG, "[$room] signaling $state: $detail")
@@ -312,6 +365,9 @@ class WebRtcIntercomManager(
         )
     }
 
+    // ---------------------------------------------------------------- rekonsiliasi koneksi
+
+    /** Samakan daftar koneksi dengan daftar rider yang hadir. Hanya sisi ber-id lebih besar yang memulai. */
     private fun reconcile() {
         if (!clockReady || stopped) return
         val fresh = presence.values.filter(::isFresh).associateBy { it.id }
@@ -323,13 +379,14 @@ class WebRtcIntercomManager(
             if (selfId > p.id) {
                 if (link == null || link.remoteSession != p.session) connect(p)
             } else if (link != null && link.remoteSession != p.session) {
-                closeLink(p.id)
+                closeLink(p.id) // rider itu memulai ulang sesi; tunggu offer barunya
             }
         }
     }
 
     private fun maintenance() {
         if (!clockReady) {
+            // Jam server tak kunjung datang (mis. .info/serverTimeOffset tertahan): jangan biarkan "0 rider" macet
             if (signalingUp && SystemClock.elapsedRealtime() - signalingUpSince > CLOCK_FALLBACK_MS) {
                 Log.w(TAG, "[$room] jam server belum tersedia, memakai jam ponsel (selisih 0)")
                 onClockReady(0L)
@@ -347,15 +404,19 @@ class WebRtcIntercomManager(
                 (st != PeerConnection.PeerConnectionState.CONNECTED &&
                     now - link.createdAt > WebRtcConfig.CONNECT_TIMEOUT_MS)
             if (dead) {
-                if (!link.everConnected) linkFailures++
+                if (!link.everConnected) linkFailures++ // gagal tersambung (NAT/jaringan), bukan rider yang pergi
                 closeLink(link.peerId)
             }
         }
         adaptJitter()
-        reconcile()
+        reconcile() // sisi offerer membuat ulang koneksi yang tadi ditutup
         updateStatus()
     }
 
+    /**
+     * Status sambungan untuk UI. Audio P2P yang hidup selalu dianggap TERSAMBUNG walau signaling sempat putus.
+     * GAGAL = signaling tak kunjung tersambung, atau koneksi ke rider berulang kali gagal tanpa pernah berhasil.
+     */
     private fun updateStatus() {
         if (stopped) return
         val now = SystemClock.elapsedRealtime()
@@ -366,8 +427,9 @@ class WebRtcIntercomManager(
                 if (now - signalingDownSince > WebRtcConfig.SIGNALING_FAIL_MS) NetStatus.FAILED else NetStatus.CONNECTING
             linkFailures >= WebRtcConfig.MAX_LINK_FAILURES -> NetStatus.FAILED
             links.isNotEmpty() -> NetStatus.CONNECTING
+            // Rider lain sudah terdeteksi di ruang tetapi negosiasi (offer/answer) belum dimulai
             presence.values.any(::isFresh) && clockReady -> NetStatus.CONNECTING
-            else -> NetStatus.CONNECTED
+            else -> NetStatus.CONNECTED // sudah di ruang, menunggu rider lain
         }
         if (status != lastStatus) {
             Log.i(TAG, "[$room] status $lastStatus -> $status (links=${links.size}, hadir=${presence.size})")
@@ -376,6 +438,9 @@ class WebRtcIntercomManager(
         }
     }
 
+    // ---------------------------------------------------------------- mode kualitas audio
+
+    /** Terapkan mode ke satu koneksi: bitrate kirim (RtpSender) + delay minimum buffer jitter (RtpReceiver). */
     private fun applyAudioMode(link: Link) {
         try {
             val sender = link.sender
@@ -384,10 +449,14 @@ class WebRtcIntercomManager(
                 params.encodings[0].maxBitrateBps = audioMode.sendBitrateBps
                 sender.setParameters(params)
             }
-        } catch (_: Throwable) { }
+        } catch (_: Throwable) { /* belum siap/tidak didukung: coba lagi saat state berubah */ }
         setJitterDelay(link, jitterTarget)
     }
 
+    /**
+     * Delay minimum buffer jitter penerima. Dipanggil lewat refleksi karena tidak semua build WebRTC
+     * membuka API ini; jika tidak ada, mode tetap bekerja lewat bitrate + FEC Opus.
+     */
     private fun setJitterDelay(link: Link, seconds: Double) {
         val receiver = link.receiver ?: return
         try {
@@ -399,6 +468,7 @@ class WebRtcIntercomManager(
         } catch (_: Throwable) { }
     }
 
+    /** Mode STABIL: naikkan buffer (maks. 1 dtk) saat paket hilang, turunkan pelan-pelan saat sinyal membaik. */
     private fun adaptJitter() {
         val mode = audioMode
         if (mode.maxJitterDelayS <= mode.minJitterDelayS) return
@@ -419,19 +489,25 @@ class WebRtcIntercomManager(
         if (jitterTarget != before) links.values.forEach { setJitterDelay(it, jitterTarget) }
     }
 
+    // ---------------------------------------------------------------- PeerConnection
+
     private fun buildRtcConfig(): PeerConnection.RTCConfiguration {
         val servers = ArrayList<PeerConnection.IceServer>()
+        // STUN publik: kandidat server-reflexive dikumpulkan lalu ditukar lewat Firebase
         WebRtcConfig.STUN_URLS.forEach { servers += PeerConnection.IceServer.builder(it).createIceServer() }
         WebRtcConfig.TURN_SERVERS.forEach {
             servers += PeerConnection.IceServer.builder(it.url)
                 .setUsername(it.username).setPassword(it.credential).createIceServer()
         }
+        servers += TurnCredentials.iceServers()
         return PeerConnection.RTCConfiguration(servers).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
-            iceCandidatePoolSize = 2
+            iceCandidatePoolSize = 2 // kumpulkan kandidat STUN lebih awal: sambung lebih cepat
+            // Terus kumpulkan kandidat baru: membantu saat ponsel pindah Wi-Fi <-> seluler
             continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
             bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
             rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
+            // Semua jenis kandidat (host, srflx lewat STUN, relay bila ada TURN) + TCP sebagai cadangan
             iceTransportsType = PeerConnection.IceTransportsType.ALL
             tcpCandidatePolicy = PeerConnection.TcpCandidatePolicy.ENABLED
             candidateNetworkPolicy = PeerConnection.CandidateNetworkPolicy.ALL
@@ -455,6 +531,7 @@ class WebRtcIntercomManager(
 
             override fun onIceCandidate(candidate: IceCandidate?) {
                 val c = candidate ?: return
+                Log.d(TAG, "[$room] kandidat lokal untuk $peerId: ${Regex("typ (\\w+)").find(c.sdp)?.groupValues?.get(1) ?: "?"}")
                 post {
                     val l = holder[0] ?: return@post
                     if (l.closed || links[peerId] !== l) return@post
@@ -470,6 +547,7 @@ class WebRtcIntercomManager(
                     val l = holder[0] ?: return@post
                     if (l.closed) return@post
                     l.state = s
+                    Log.i(TAG, "[$room] koneksi $peerId: $s")
                     when (s) {
                         PeerConnection.PeerConnectionState.CONNECTED -> {
                             l.disconnectedAt = 0L
@@ -520,6 +598,7 @@ class WebRtcIntercomManager(
         if (notify) notifyPeers()
     }
 
+    /** Sisi offerer: buat koneksi + offer lalu kirim lewat Firebase. */
     private fun connect(p: PeerInfo) {
         val link = newLink(p.id, p.name, p.session) ?: return
         link.pc.createOffer(object : SdpAdapter() {
@@ -540,14 +619,16 @@ class WebRtcIntercomManager(
         }, MediaConstraints())
     }
 
+    // ---------------------------------------------------------------- pesan signaling masuk
+
     private fun handleMessage(key: String, msg: JSONObject) {
         if (!clockReady) { deferred += key to msg; return }
         if (!seenKeys.add(key)) return
         if (seenKeys.size > 300) seenKeys.remove(seenKeys.first())
-        signaling.deleteMessage(key)
+        signaling.deleteMessage(key) // sekali baca; menjaga database tetap kecil
 
         val ts = msg.optLong("ts", 0L)
-        if (ts > 0 && serverNow() - ts > WebRtcConfig.MESSAGE_TTL_MS) return
+        if (ts > 0 && serverNow() - ts > WebRtcConfig.MESSAGE_TTL_MS) return // sisa sesi lama
 
         val from = msg.optString("f")
         val remoteSession = msg.optString("ss")
@@ -561,6 +642,7 @@ class WebRtcIntercomManager(
         }
     }
 
+    /** Sisi answerer: offer baru selalu berarti koneksi baru. */
     private fun handleOffer(from: String, remoteSession: String, sdp: String) {
         if (sdp.isEmpty()) return
         val name = presence[from]?.name ?: "Rider"
@@ -623,7 +705,10 @@ class WebRtcIntercomManager(
         signaling.send(to, msg)
     }
 
+    // ---------------------------------------------------------------- volume, status, aktivitas suara
+
     private fun applyGain(link: Link) {
+        // 300% = +24 dB seperti AudioEngine, tetapi WebRTC membatasi volume track maksimal 10x (+20 dB)
         val gain = 10.0.pow(BoostScale.toDb(boostPercent) / 20.0).coerceAtMost(10.0)
         try { link.remoteTrack?.setVolume(gain) } catch (_: Throwable) { }
     }
@@ -640,93 +725,115 @@ class WebRtcIntercomManager(
         updateStatus()
     }
 
+    /** Baca tingkat energi audio dari getStats() untuk indikator "berbicara" dan auto-ducking musik. */
     private fun pollStats() {
         val connected = links.values.filter { it.state == PeerConnection.PeerConnectionState.CONNECTED }
         if (connected.isEmpty()) {
-            if (lastTx || lastIn) {
-                lastTx = false
-                lastIn = false
-                listener.onActivity(false, false)
-            }
+            publishActivity()
             return
         }
+        for (link in connected) {
+            link.pc.getStats { report ->
+                var inEnergy = -1.0
+                var outEnergy = -1.0
+                var lost = -1L
+                for (s in report.statsMap.values) {
+                    val kind = s.members["kind"] ?: s.members["mediaType"]
+                    if (kind != "audio") continue
+                    if (s.type == "inbound-rtp") (s.members["packetsLost"] as? Number)?.let { lost = it.toLong() }
+                    val energy = (s.members["totalAudioEnergy"] as? Number)?.toDouble() ?: continue
+                    when (s.type) {
+                        "inbound-rtp" -> inEnergy = maxOf(inEnergy, energy)
+                        "media-source" -> outEnergy = maxOf(outEnergy, energy)
+                    }
+                }
+                post {
+                    if (link.closed) return@post
+                    if (lost >= 0) link.lostPackets = lost
+                    // Energi bersifat kumulatif: bandingkan selisihnya dengan pembacaan sebelumnya
+                    if (inEnergy >= 0) {
+                        link.inActive = link.lastInEnergy >= 0 && inEnergy - link.lastInEnergy > ENERGY_DELTA
+                        link.lastInEnergy = inEnergy
+                    }
+                    if (outEnergy >= 0) {
+                        link.outActive = link.lastOutEnergy >= 0 && outEnergy - link.lastOutEnergy > ENERGY_DELTA
+                        link.lastOutEnergy = outEnergy
+                    }
+                    publishActivity()
+                }
+            }
+        }
+    }
 
-        val transmitting = localTrack != null && !muted && localTrack!!.enabled()
-        val incoming = connected.any { l -> l.remoteTrack?.enabled() == true }
-
-        if (transmitting != lastTx || incoming != lastIn) {
-            lastTx = transmitting
+    private fun publishActivity() {
+        val now = SystemClock.elapsedRealtime()
+        if (links.values.any { it.inActive }) incomingUntil = now + 600
+        if (!muted && links.values.any { it.outActive }) transmitUntil = now + 300
+        val incoming = now < incomingUntil
+        val transmitting = !muted && now < transmitUntil
+        if (incoming != lastIn || transmitting != lastTx) {
             lastIn = incoming
+            lastTx = transmitting
             listener.onActivity(transmitting, incoming)
         }
     }
 
+    // ---------------------------------------------------------------- util
+
+    private fun post(block: () -> Unit) {
+        try {
+            exec.execute { guarded(block) }
+        } catch (_: RejectedExecutionException) { /* sudah dimatikan */ }
+    }
+
+    private fun guarded(block: () -> Unit) {
+        try { block() } catch (e: Throwable) { /* jangan sampai satu galat mematikan thread kerja */ }
+    }
+
+    /**
+     * Opus: FEC aktif, DTX mati (tidak ada lagi mode hemat data), mono, fullband 48 kHz, batas bitrate
+     * [WebRtcConfig.OPUS_CEILING_BPS]. Bitrate sebenarnya diatur per mode lewat RtpSender ([applyAudioMode]).
+     */
     private fun tuneOpus(sdp: String): String {
-        val lines = sdp.split("\r\n").toMutableList()
-        val mLineIndex = lines.indexOfFirst { it.startsWith("m=audio") }
-        if (mLineIndex != -1) {
-            var opusPayload = ""
-            for (line in lines) {
-                if (line.startsWith("a=rtpmap:") && line.contains("opus/48000")) {
-                    opusPayload = line.substringAfter("a=rtpmap:").substringBefore(" ")
-                    break
-                }
-            }
-            if (opusPayload.isNotEmpty()) {
-                var fmtpIndex = -1
-                for (i in lines.indices) {
-                    if (lines[i].startsWith("a=fmtp:$opusPayload")) {
-                        fmtpIndex = i
-                        break
-                    }
-                }
-                val bitrate = audioMode.sendBitrateBps
-                val fmtpAddition = "; maxaveragebitrate=$bitrate; stereo=0"
-                if (fmtpIndex != -1) {
-                    lines[fmtpIndex] += fmtpAddition
-                } else {
-                    lines.add(mLineIndex + 1, "a=fmtp:$opusPayload maxaveragebitrate=$bitrate; stereo=0")
-                }
-            }
-        }
-        return lines.joinToString("\r\n")
-    }
-
-    private fun post(r: Runnable) {
-        if (!exec.isShutdown) {
-            try { exec.execute(r) } catch (_: RejectedExecutionException) { }
+        val pt = Regex("a=rtpmap:(\\d+) opus/48000/2").find(sdp)?.groupValues?.get(1) ?: return sdp
+        val params = "minptime=10;useinbandfec=1;usedtx=0;stereo=0;sprop-stereo=0;" +
+            "maxaveragebitrate=${WebRtcConfig.OPUS_CEILING_BPS};maxplaybackrate=48000"
+        val fmtp = Regex("a=fmtp:$pt .*")
+        return if (fmtp.containsMatchIn(sdp)) {
+            fmtp.replace(sdp) { "a=fmtp:$pt $params" }
+        } else {
+            Regex("(a=rtpmap:$pt opus/48000/2\r?\n)").replace(sdp) { it.value + "a=fmtp:$pt $params\r\n" }
         }
     }
 
-    private fun guarded(r: Runnable) {
-        try { r.run() } catch (e: Throwable) { Log.e(TAG, "Error: ${e.message}", e) }
-    }
-
-    open class SdpAdapter : SdpObserver {
+    private open class SdpAdapter : SdpObserver {
         override fun onCreateSuccess(desc: SessionDescription?) {}
         override fun onSetSuccess() {}
         override fun onCreateFailure(error: String?) {}
         override fun onSetFailure(error: String?) {}
     }
 
-    open class PcObserverAdapter : PeerConnection.Observer {
-        override fun onSignalingChange(newState: PeerConnection.SignalingState?) {}
-        override fun onIceConnectionChange(newState: PeerConnection.IceConnectionState?) {}
+    private open class PcObserverAdapter : PeerConnection.Observer {
+        override fun onSignalingChange(state: PeerConnection.SignalingState?) {}
+        override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {}
         override fun onIceConnectionReceivingChange(receiving: Boolean) {}
-        override fun onIceGatheringChange(newState: PeerConnection.IceGatheringState?) {}
+        override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {}
         override fun onIceCandidate(candidate: IceCandidate?) {}
         override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) {}
         override fun onAddStream(stream: MediaStream?) {}
         override fun onRemoveStream(stream: MediaStream?) {}
-        override fun onDataChannel(dataChannel: DataChannel?) {}
+        override fun onDataChannel(channel: DataChannel?) {}
         override fun onRenegotiationNeeded() {}
-        override fun onAddTrack(receiver: RtpReceiver?, mediaStreams: Array<out MediaStream>?) {}
+        override fun onAddTrack(receiver: RtpReceiver?, streams: Array<out MediaStream>?) {}
         override fun onTrack(transceiver: RtpTransceiver?) {}
+        override fun onConnectionChange(newState: PeerConnection.PeerConnectionState?) {}
     }
 
-    companion object {
-        private const val TAG = "WebRtcIntercom"
-        private const val CLOCK_FALLBACK_MS = 4000L
-        private var factoryInitialized = false
+    private companion object {
+        /** Selisih totalAudioEnergy per 250 ms yang dianggap "ada suara" (≈ tingkat audio 0,02). */
+        const val ENERGY_DELTA = 1e-4
+        @Volatile var factoryInitialized = false
+        const val TAG = "MyTuring-WebRtc"
+        const val CLOCK_FALLBACK_MS = 5_000L
     }
 }

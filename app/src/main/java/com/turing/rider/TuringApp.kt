@@ -3,6 +3,7 @@ package com.turing.rider
 import android.app.Application
 import android.content.Context
 import androidx.appcompat.app.AppCompatDelegate
+import com.turing.rider.location.LocationHub
 import com.turing.rider.radar.RiderProfile
 import com.turing.rider.social.ChatRepository
 import com.turing.rider.social.FirebaseChat
@@ -20,6 +21,7 @@ class TuringApp : Application() {
         FirebaseChat.init(this)
 
         RiderProfile.init(this)
+        LocationHub.init(this)
         ChatRepository.init(this)
         FriendRepository.init(this)
         // Tema terang saja: kontras maksimal di bawah sinar matahari

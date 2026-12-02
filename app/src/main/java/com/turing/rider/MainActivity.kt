@@ -21,6 +21,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.turing.rider.databinding.ActivityMainBinding
+import com.turing.rider.location.LocationHub
 import com.turing.rider.social.AppVisibility
 import com.turing.rider.social.ChatNotifier
 import com.turing.rider.social.ChatRepository
@@ -205,6 +206,9 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this) {
             if (binding.bottomNav.selectedItemId != R.id.nav_map) {
                 binding.bottomNav.selectedItemId = R.id.nav_map
+            } else if (LocationHub.state.value.isTracking) {
+                // Sedang melacak: kirim ke latar (service lokasi tetap jalan) alih-alih mematikan Activity + GPS
+                moveTaskToBack(true)
             } else {
                 finish()
             }
