@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Peta penuh layar. Semua panel bisa diciutkan agar peta tetap terlihat:
-   - Bilah atas   : kolom "Cari tujuan..." paling atas, lalu SOS / Sembunyikan / Lokasiku tepat di bawahnya
+   - Bilah atas   : kolom "Cari tujuan..." paling atas
+   - Tombol aksi  : SOS / Sembunyikan / Lokasiku, kolom vertikal tepat di atas dok bawah (di dalam aboveSheet)
    - Pencarian    : kolom selalu tampil; daftar hasil terbuka sebagai kartu di bawah kolom
    - Dok bawah    : BottomSheet (kecepatan ringkas -> tarik/ketuk untuk GPS + Radar Rombongan)
    - Kartu navigasi: ringkas satu baris, ketuk untuk detail
@@ -34,8 +35,8 @@
     <!--
       ATAS (urutan dari atas ke bawah):
         1. Kolom pencarian "Cari tujuan..." : selalu tampil, paling atas (di bawah status bar)
-        2. Tombol aksi SOS / Sembunyikan (mata) / Lokasiku : tepat di bawah kolom pencarian, rata kanan
-        3. Daftar hasil pencarian : kartu terpisah di bawah kolom pencarian, menimpa tombol aksi hanya saat terbuka
+        2. Daftar hasil pencarian : kartu terpisah di bawah kolom pencarian, hanya saat terbuka
+      (Tombol aksi SOS / Sembunyikan / Lokasiku sekarang ada di aboveSheet, tepat di atas dok bawah.)
       Semua anak di-constraint ke TOP parent / ke sesamanya; tidak ada constraint ke dok bawah dan tidak ada kode
       yang menggeser translationY/margin saat BottomSheet ditarik. Inset status bar sudah ditangani MainActivity
       (padding root), jadi cukup margin 12dp.
@@ -110,49 +111,7 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- 2. Tombol aksi: tepat di bawah kolom pencarian, tidak ikut bergerak bersama dok bawah -->
-        <LinearLayout
-            android:id="@+id/layoutControls"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:gravity="end|center_vertical"
-            android:orientation="horizontal"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/cardSearch">
-
-            <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
-                android:id="@+id/fabSos"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="10dp"
-                android:text="@string/sos_button"
-                android:textColor="@color/turing_error"
-                app:backgroundTint="@color/white" />
-
-            <com.google.android.material.floatingactionbutton.FloatingActionButton
-                android:id="@+id/btnFocus"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:contentDescription="@string/panel_focus"
-                android:src="@drawable/ic_visibility_off"
-                app:backgroundTint="@color/turing_surface"
-                app:fabSize="mini"
-                app:tint="@color/turing_dark" />
-
-            <com.google.android.material.floatingactionbutton.FloatingActionButton
-                android:id="@+id/fabRecenter"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:contentDescription="@string/map_recenter"
-                android:src="@drawable/ic_my_location"
-                app:backgroundTint="@color/turing_surface"
-                app:fabSize="mini"
-                app:tint="@color/turing_dark" />
-        </LinearLayout>
-
-        <!-- 3. Hasil pencarian: dideklarasikan terakhir agar tergambar DI ATAS tombol aksi saat terbuka -->
+        <!-- 2. Hasil pencarian: kartu di bawah kolom pencarian -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/layoutResults"
             android:layout_width="0dp"
@@ -207,6 +166,54 @@
         android:paddingTop="0dp"
         android:paddingEnd="12dp"
         android:paddingBottom="12dp">
+
+        <!--
+          Tombol aksi: kolom vertikal rata kanan, TEPAT di atas dok bawah (kecepatan / jarak trip).
+          Berada paling atas di dalam aboveSheet (yang di-anchor ke tepi atas BottomSheet), jadi:
+           - selalu menempel di atas dok di semua ukuran layar, mengikuti tarikan sheet;
+           - kartu pin/teman/navigasi tersusun di bawahnya (menempel ke dok) sehingga tidak saling menimpa;
+           - tidak menyentuh bottom navigation karena dok berada di atasnya.
+        -->
+        <LinearLayout
+            android:id="@+id/layoutControls"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:layout_marginBottom="8dp"
+            android:clipChildren="false"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
+                android:id="@+id/fabSos"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/sos_button"
+                android:textColor="@color/turing_error"
+                app:backgroundTint="@color/white" />
+
+            <com.google.android.material.floatingactionbutton.FloatingActionButton
+                android:id="@+id/btnFocus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:contentDescription="@string/panel_focus"
+                android:src="@drawable/ic_visibility_off"
+                app:backgroundTint="@color/turing_surface"
+                app:fabSize="mini"
+                app:tint="@color/turing_dark" />
+
+            <com.google.android.material.floatingactionbutton.FloatingActionButton
+                android:id="@+id/fabRecenter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:contentDescription="@string/map_recenter"
+                android:src="@drawable/ic_my_location"
+                app:backgroundTint="@color/turing_surface"
+                app:fabSize="mini"
+                app:tint="@color/turing_dark" />
+        </LinearLayout>
 
         <!-- Konfirmasi pin tujuan -->
         <com.google.android.material.card.MaterialCardView
