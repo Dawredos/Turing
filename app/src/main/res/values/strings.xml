@@ -414,4 +414,39 @@
     <string name="setup_autostart_title">Mulai otomatis (Autostart)</string>
     <string name="setup_autostart_desc">Aktifkan MyTuring di daftar Mulai otomatis / Aplikasi tidur. Status ini tidak bisa dibaca aplikasi, jadi centang hanya menandai Anda sudah membukanya.</string>
     <string name="profile_bg_btn_checklist">Buka daftar pengaturan latar belakang</string>
+
+    <!-- Pengaturan -->
+    <string name="set_back">Kembali</string>
+    <string name="set_open">Buka Pengaturan</string>
+    <string name="set_sec_map">Peta</string>
+    <string name="set_keep_screen">Layar tetap menyala saat melacak</string>
+    <string name="set_keep_screen_sub">Layar tidak mati otomatis selama GPS aktif dan peta terbuka. Matikan untuk menghemat baterai.</string>
+    <string name="set_sec_notif">Notifikasi</string>
+    <string name="set_chat_notif">Notifikasi pesan chat</string>
+    <string name="set_chat_notif_sub">Tampilkan notifikasi saat ada pesan baru dari teman</string>
+    <string name="set_system_notif">Pengaturan notifikasi sistem</string>
+    <string name="set_system_notif_sub">Atur suara, getar, dan izin notifikasi di Android</string>
+    <string name="set_sec_tracking">Pelacakan di latar belakang</string>
+    <string name="set_bg_loc">Izin lokasi \"Selalu izinkan\"</string>
+    <string name="set_battery">Pengecualian hemat baterai</string>
+    <string name="set_checklist">Daftar pengaturan latar belakang</string>
+    <string name="set_checklist_sub">Periksa baterai, Data Saver, dan mulai otomatis sekaligus</string>
+    <string name="set_app_info">Info aplikasi Android</string>
+    <string name="set_app_info_sub">Izin, penyimpanan, dan pengaturan lain dari sistem</string>
+    <string name="set_sec_data">Data</string>
+    <string name="set_clear_trips">Hapus riwayat perjalanan</string>
+    <string name="set_clear_trips_sub">Menghapus semua perjalanan tersimpan di perangkat ini</string>
+    <string name="set_clear_trips_title">Hapus semua riwayat perjalanan?</string>
+    <string name="set_clear_trips_msg">Statistik jarak, waktu, dan pencapaian dari perjalanan akan ikut berubah. Tindakan ini tidak bisa dibatalkan.</string>
+    <string name="set_clear_trips_confirm">Hapus</string>
+    <string name="set_clear_trips_done">Riwayat perjalanan dihapus</string>
+    <string name="set_cancel">Batal</string>
+    <string name="set_sec_about">Tentang</string>
+    <string name="set_version">Versi aplikasi</string>
+    <string name="set_version_sub">MyTuring</string>
+    <string name="set_version_fmt">MyTuring versi %1$s</string>
+    <string name="set_maps_credit">Data peta</string>
+    <string name="set_maps_credit_sub">© Kontributor OpenStreetMap</string>
+    <string name="set_open_failed">Halaman pengaturan tidak bisa dibuka di perangkat ini.</string>
+    <string name="profile_open_settings">Pengaturan</string>
 </resources>

@@ -48,6 +48,7 @@ object ChatNotifier {
 
     fun show(ctx: Context, friendId: String, callsign: String, msgs: List<ChatMessageEntity>) {
         if (msgs.isEmpty()) return
+        if (!com.turing.rider.util.AppSettings.chatNotifications(ctx)) return // dimatikan di Pengaturan
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return

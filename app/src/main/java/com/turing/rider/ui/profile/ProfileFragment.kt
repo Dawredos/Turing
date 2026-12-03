@@ -1,6 +1,7 @@
 package com.turing.rider.ui.profile
 
 import android.content.Context
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.Manifest
 import android.os.Bundle
@@ -25,6 +26,7 @@ import com.turing.rider.data.TripStats
 import com.turing.rider.data.TuringDatabase
 import com.turing.rider.databinding.FragmentProfileBinding
 import com.turing.rider.ui.common.BackgroundSetupDialog
+import com.turing.rider.ui.settings.SettingsActivity
 import com.turing.rider.util.BackgroundLocationPermission
 import com.turing.rider.util.BatteryOptimizationHelper
 import kotlinx.coroutines.flow.combine
@@ -60,6 +62,9 @@ class ProfileFragment : Fragment() {
     override fun onViewCreated(v: View, s: Bundle?) {
         bindEmergency()
         bindBackgroundAccess()
+        b.btnSettings.setOnClickListener {
+            startActivity(Intent(requireContext(), SettingsActivity::class.java))
+        }
         b.rvTrips.layoutManager = LinearLayoutManager(requireContext())
         b.rvTrips.adapter = tripAdapter
 

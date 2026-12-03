@@ -109,4 +109,7 @@ interface TripDao {
 
     @Query("SELECT COUNT(*) AS trips, COALESCE(SUM(distance_m),0) AS distanceM, COALESCE(SUM(duration_ms),0) AS durationMs, COALESCE(MAX(max_speed_kmh),0) AS maxSpeed FROM trips")
     fun observeStats(): Flow<TripStats>
+
+    @Query("DELETE FROM trips")
+    suspend fun clear()
 }

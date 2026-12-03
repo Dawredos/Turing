@@ -1,0 +1,22 @@
+package com.turing.rider.util
+
+import android.content.Context
+
+/** Pilihan pengguna dari layar Pengaturan (SharedPreferences "myturing_settings"). Aman dibaca dari mana saja. */
+object AppSettings {
+    private const val PREFS = "myturing_settings"
+    private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
+    private const val KEY_CHAT_NOTIF = "chat_notifications"
+
+    private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** Layar tetap menyala saat GPS aktif dan peta terbuka (bawaan: ya). */
+    fun keepScreenOn(c: Context): Boolean = prefs(c).getBoolean(KEY_KEEP_SCREEN_ON, true)
+
+    fun setKeepScreenOn(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_KEEP_SCREEN_ON, on).apply()
+
+    /** Notifikasi sistem untuk pesan chat baru (bawaan: ya). Banner di dalam aplikasi tidak terpengaruh. */
+    fun chatNotifications(c: Context): Boolean = prefs(c).getBoolean(KEY_CHAT_NOTIF, true)
+
+    fun setChatNotifications(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_CHAT_NOTIF, on).apply()
+}

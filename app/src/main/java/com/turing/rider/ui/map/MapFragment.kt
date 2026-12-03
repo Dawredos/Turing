@@ -59,6 +59,7 @@ import com.turing.rider.service.IntercomStatus
 import com.turing.rider.service.IntercomTransport
 import com.turing.rider.ui.common.BackgroundSetupDialog
 import com.turing.rider.ui.common.RoomCodeDialog
+import com.turing.rider.util.AppSettings
 import com.turing.rider.util.IdFormat
 import com.turing.rider.util.PermissionHelper
 import java.io.File
@@ -974,7 +975,7 @@ class MapFragment : Fragment() {
             }
         )
         setSwitchSilently(binding.switchGps, s.isTracking, switchListener)
-        binding.mapView.keepScreenOn = s.isTracking
+        binding.mapView.keepScreenOn = s.isTracking && AppSettings.keepScreenOn(binding.root.context)
 
         renderTrip(s)
         s.lastLocation?.let { renderPosition(it) }

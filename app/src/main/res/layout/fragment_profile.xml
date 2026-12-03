@@ -4,8 +4,15 @@
     android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:fillViewport="true">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
 
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="@string/profile_title" android:textAppearance="@style/TextAppearance.Turing.Title" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center_vertical" android:orientation="horizontal">
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:text="@string/profile_title" android:textAppearance="@style/TextAppearance.Turing.Title" />
+            <ImageButton android:id="@+id/btnSettings" android:layout_width="48dp" android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/profile_open_settings"
+                android:src="@drawable/ic_settings" app:tint="@color/turing_dark" />
+        </LinearLayout>
 
         <!-- 1. Emergency & Contacts -->
         <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp">
