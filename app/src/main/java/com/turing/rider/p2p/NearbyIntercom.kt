@@ -37,10 +37,14 @@ import java.util.concurrent.ConcurrentHashMap
 data class Peer(val id: String, val name: String, val riderId: String = "")
 
 /**
- * Interkom P2P offline lewat Google Nearby Connections (Strategy.P2P_POINT_TO_POINT, lihat [STRATEGY]).
+ * Interkom P2P offline lewat Google Nearby Connections (Strategy.P2P_CLUSTER = mesh banyak rider, lihat [STRATEGY]).
  *
  * - Setiap perangkat sekaligus beriklan (advertise) dan mencari (discover): koneksi terbentuk otomatis.
  * - Menghindari tabrakan permintaan koneksi: hanya sisi dengan ID lebih besar yang memanggil requestConnection.
+ *   Jika sisi lawan tidak kunjung menghubungi (mis. ia belum menemukan kita), setelah jeda acak
+ *   [FALLBACK_CONNECT_MIN_MS]..+[FALLBACK_CONNECT_JITTER_MS] sisi ber-ID kecil ikut memanggil, supaya rider ke-3, ke-4, dst.
+ *   tidak menunggu lama.
+ * - Mesh penuh: tiap pasang rider membentuk koneksi sendiri (maksimal [MAX_PEERS] lawan bicara per perangkat).
  * - Koneksi masuk diterima otomatis (rombongan sendiri, tanpa dialog konfirmasi saat berkendara).
  * - Audio dikirim sebagai Payload BYTES (satu frame 20 ms per payload) ke semua rider terhubung.
  * - Posisi GPS (Radar Rombongan) dikirim lewat koneksi yang sama sebagai Payload BYTES kecil (±30 byte + nama).
@@ -86,6 +90,7 @@ class NearbyIntercom(
 
     private val discovered = HashMap<String, String>()   // endpointId -> endpointName
     private val pending = HashSet<String>()              // sedang proses menyambung
+    private val fallbackDue = HashSet<String>()          // endpoint yang giliran lawannya sudah lewat: kita boleh memulai
     private val connected = LinkedHashMap<String, Peer>()
 
     @Volatile private var connectedIds: List<String> = emptyList()
@@ -118,6 +123,7 @@ class NearbyIntercom(
         flushStaleStreams()
         discovered.clear()
         pending.clear()
+        fallbackDue.clear()
         connected.clear()
         connectedIds = emptyList()
         peerSnapshot = emptyList()
@@ -288,10 +294,20 @@ class NearbyIntercom(
     /** Hanya sisi ber-ID lebih besar yang memulai koneksi; sisi lain menunggu dan menerima. */
     private fun maybeConnect(endpointId: String) {
         if (!active || endpointId in connected || endpointId in pending) return
-        if (connected.size + pending.size >= MAX_PEERS) return // P2P_POINT_TO_POINT: hanya satu lawan bicara
+        if (connected.size + pending.size >= MAX_PEERS) return // batas MAX_PEERS lawan bicara
         val remoteName = discovered[endpointId] ?: return
         val remoteId = remoteName.substringBefore('|')
-        if (localId <= remoteId) return
+        if (localId <= remoteId && !fallbackDue.remove(endpointId)) {
+            // Giliran sisi lawan. Bila ia tidak menghubungi dalam waktu wajar, kita yang mulai.
+            val wait = FALLBACK_CONNECT_MIN_MS + (Math.random() * FALLBACK_CONNECT_JITTER_MS).toLong()
+            handler.postDelayed({
+                if (active && endpointId in discovered && endpointId !in connected && endpointId !in pending) {
+                    fallbackDue += endpointId
+                    maybeConnect(endpointId)
+                }
+            }, wait)
+            return
+        }
 
         pending += endpointId
         client.requestConnection(localName, endpointId, lifecycleCallback)
@@ -304,7 +320,8 @@ class NearbyIntercom(
     }
 
     private fun scheduleReconnect(endpointId: String) {
-        handler.postDelayed({ if (active && endpointId in discovered) maybeConnect(endpointId) }, RETRY_MS)
+        val wait = RECONNECT_MS + (Math.random() * RECONNECT_JITTER_MS).toLong() // acak: rider yang putus bersamaan tidak bertabrakan lagi
+        handler.postDelayed({ if (active && endpointId in discovered) maybeConnect(endpointId) }, wait)
     }
 
     // ---------------------------------------------------------------- koneksi
@@ -340,8 +357,9 @@ class NearbyIntercom(
         override fun onDisconnected(endpointId: String) {
             pending -= endpointId
             if (connected.remove(endpointId) != null) publishPeers()
-            // Sisa audio/payload milik koneksi yang putus dibuang agar tidak diputar setelah tersambung ulang
-            flushStaleStreams()
+            // Sisa audio/payload dibuang hanya bila tidak ada rider lain: kalau masih ada, membersihkan antrean
+            // akan memotong suara rider yang tetap terhubung.
+            if (connected.isEmpty()) flushStaleStreams()
             if (active) scheduleReconnect(endpointId)
         }
     }
@@ -385,12 +403,15 @@ class NearbyIntercom(
 
     private companion object {
         /**
-         * P2P_POINT_TO_POINT: bandwidth tertinggi & latensi terendah, tetapi HANYA 1 lawan bicara (2 rider).
-         * Ubah ke false untuk kembali ke P2P_CLUSTER (rombongan banyak rider).
+         * P2P_CLUSTER (M-ke-N): semua rider saling menemukan dan membentuk mesh, jadi 3+ rider bisa bergabung.
+         * P2P_POINT_TO_POINT hanya mengizinkan 1 lawan bicara (2 rider): rider ke-3 ditolak terus dan baru masuk
+         * setelah putaran coba-ulang yang panjang. Ubah ke true hanya jika pemakaian selalu berdua (bandwidth lebih besar).
+         * PENTING: semua perangkat dalam satu rombongan harus memakai strategi yang sama, jadi perbarui aplikasi di semuanya.
          */
-        const val POINT_TO_POINT = true
+        const val POINT_TO_POINT = false
         val STRATEGY: Strategy = if (POINT_TO_POINT) Strategy.P2P_POINT_TO_POINT else Strategy.P2P_CLUSTER
-        val MAX_PEERS = if (POINT_TO_POINT) 1 else Int.MAX_VALUE
+        /** Batas lawan bicara langsung per perangkat (rombongan sampai 7 rider); koneksi Bluetooth/Wi-Fi terbatas. */
+        val MAX_PEERS = if (POINT_TO_POINT) 1 else 6
 
         const val AUDIO_BACKLOG_FRAMES = 16   // 16 x 20 ms = maksimal 320 ms antrean audio masuk
         const val CONTROL_BACKLOG = 256
@@ -405,6 +426,10 @@ class NearbyIntercom(
         const val LOCATION_FIXED_SIZE = 1 + 8 + 8 + 4 + 4 + 4 + 1 // jenis + lat + lon + arah + kecepatan + warna + panjang nama
         const val MAX_NAME_BYTES = 48
         const val RETRY_MS = 3_000L
+        const val RECONNECT_MS = 1_200L
+        const val RECONNECT_JITTER_MS = 1_300L
+        const val FALLBACK_CONNECT_MIN_MS = 2_500L
+        const val FALLBACK_CONNECT_JITTER_MS = 2_000L
         const val MAX_RETRY = 3
     }
 }

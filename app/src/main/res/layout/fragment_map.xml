@@ -2,7 +2,7 @@
 <!--
   Peta penuh layar. Semua panel bisa diciutkan agar peta tetap terlihat:
    - Bilah atas   : kolom "Cari tujuan..." paling atas
-   - Tombol aksi  : SOS / Sembunyikan / Lokasiku, kolom vertikal tepat di atas dok bawah (di dalam aboveSheet)
+   - Tombol aksi  : SOS / Sembunyikan / Lokasiku, satu baris horizontal tepat di atas dok bawah (di dalam aboveSheet)
    - Pencarian    : kolom selalu tampil; daftar hasil terbuka sebagai kartu di bawah kolom
    - Dok bawah    : BottomSheet (kecepatan ringkas -> tarik/ketuk untuk GPS + Radar Rombongan)
    - Kartu navigasi: ringkas satu baris, ketuk untuk detail
@@ -168,7 +168,7 @@
         android:paddingBottom="12dp">
 
         <!--
-          Tombol aksi: kolom vertikal rata kanan, TEPAT di atas dok bawah (kecepatan / jarak trip).
+          Tombol aksi: SATU BARIS horizontal, rata kanan, TEPAT di atas dok bawah (kecepatan / jarak trip).
           Berada paling atas di dalam aboveSheet (yang di-anchor ke tepi atas BottomSheet), jadi:
            - selalu menempel di atas dok di semua ukuran layar, mengikuti tarikan sheet;
            - kartu pin/teman/navigasi tersusun di bawahnya (menempel ke dok) sehingga tidak saling menimpa;
@@ -176,13 +176,12 @@
         -->
         <LinearLayout
             android:id="@+id/layoutControls"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_gravity="end"
             android:layout_marginBottom="8dp"
             android:clipChildren="false"
-            android:gravity="center_horizontal"
-            android:orientation="vertical">
+            android:gravity="end|center_vertical"
+            android:orientation="horizontal">
 
             <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
                 android:id="@+id/fabSos"
@@ -196,7 +195,7 @@
                 android:id="@+id/btnFocus"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginStart="12dp"
                 android:contentDescription="@string/panel_focus"
                 android:src="@drawable/ic_visibility_off"
                 app:backgroundTint="@color/turing_surface"
@@ -207,7 +206,7 @@
                 android:id="@+id/fabRecenter"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginStart="12dp"
                 android:contentDescription="@string/map_recenter"
                 android:src="@drawable/ic_my_location"
                 app:backgroundTint="@color/turing_surface"

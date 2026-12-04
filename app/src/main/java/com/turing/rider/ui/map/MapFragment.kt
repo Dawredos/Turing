@@ -347,7 +347,7 @@ class MapFragment : Fragment() {
      * BottomSheet di XML (layout_anchor). CoordinatorLayout menghitung ulang posisinya tiap frame, jadi tidak ada
      * translationY/margin manual, dan tidak ada callback BottomSheet / toggle visibilitas kartu yang mengubah
      * layout params-nya. Bilah atas ([topBar]) tetap di-anchor ke top parent dan tidak pernah disentuh.
-     * Kolom tombol SOS/Sembunyikan/Lokasiku ([layoutControls]) adalah anak PERTAMA [aboveSheet] (rata kanan, di atas
+     * Baris tombol SOS/Sembunyikan/Lokasiku ([layoutControls]) adalah anak PERTAMA [aboveSheet] (rata kanan, di atas
      * kartu), jadi otomatis menempel tepat di atas dok kecepatan/jarak dan naik bila kartu muncul. Tidak ada kode posisi.
      */
 

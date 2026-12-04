@@ -449,4 +449,12 @@
     <string name="set_maps_credit_sub">© Kontributor OpenStreetMap</string>
     <string name="set_open_failed">Halaman pengaturan tidak bisa dibuka di perangkat ini.</string>
     <string name="profile_open_settings">Pengaturan</string>
+    <!-- Dialog keluar -->
+    <string name="exit_title">Keluar dari MyTuring?</string>
+    <string name="exit_message_running">GPS, interkom, atau musik masih berjalan. Pilih apakah semuanya tetap aktif di latar belakang atau dihentikan sekarang.</string>
+    <string name="exit_message_idle">Tidak ada yang berjalan di latar belakang. Pilih untuk menutup aplikasi atau tetap di sini.</string>
+    <string name="exit_keep">Tetap berjalan di latar</string>
+    <string name="exit_stop_all">Hentikan semua &amp; keluar</string>
+    <string name="exit_cancel">Batal</string>
+    <string name="exit_stopping">Menghentikan semua layanan…</string>
 </resources>

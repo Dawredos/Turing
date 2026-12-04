@@ -101,8 +101,8 @@ Mode fokus hanya menyembunyikan tombol cari; tombol lain tetap tampil.
 
 ## 9. Interkom P2P (Nearby)
 - Payload masuk dipilah di main thread lalu diproses di `Dispatchers.IO` (antrean audio maks. 16 frame, frame tertua dibuang saat penuh).
-- `Strategy.P2P_POINT_TO_POINT`: bandwidth tertinggi tetapi **hanya 2 rider** per koneksi. Untuk rombongan >2 rider ubah
-  `POINT_TO_POINT = false` di `NearbyIntercom.kt` (kembali ke `P2P_CLUSTER`).
+- Interkom offline sekarang memakai `Strategy.P2P_CLUSTER` (mesh, sampai 7 rider). `P2P_POINT_TO_POINT` hanya
+  mengizinkan 2 rider, sehingga rider ke-3 lama/gagal masuk. Semua HP dalam rombongan harus memakai versi aplikasi yang sama.
 - Saat koneksi putus/gagal, antrean masuk dan payload keluar yang macet dibersihkan.
 
 ## 10. Kode Ruang (Interkom Internet)

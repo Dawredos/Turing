@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.SystemBarStyle
 import androidx.activity.addCallback
 import androidx.activity.enableEdgeToEdge
@@ -32,6 +33,7 @@ import com.turing.rider.ui.garage.GarageFragment
 import com.turing.rider.ui.intercom.IntercomFragment
 import com.turing.rider.ui.map.MapFragment
 import com.turing.rider.ui.profile.ProfileFragment
+import com.turing.rider.util.AppShutdown
 import com.turing.rider.util.PermissionHelper
 import kotlinx.coroutines.launch
 
@@ -44,6 +46,8 @@ class MainActivity : AppCompatActivity() {
 
     /** Chat yang harus dibuka setelah Activity kembali RESUMED (dari ketukan notifikasi). */
     private var pendingChat: Pair<String, String>? = null
+
+    private var exitDialog: androidx.appcompat.app.AlertDialog? = null
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -89,6 +93,12 @@ class MainActivity : AppCompatActivity() {
         super.onStart()
         AppVisibility.started()
         ChatRepository.startSync()
+    }
+
+    override fun onDestroy() {
+        exitDialog?.dismiss()
+        exitDialog = null
+        super.onDestroy()
     }
 
     override fun onStop() {
@@ -206,12 +216,36 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this) {
             if (binding.bottomNav.selectedItemId != R.id.nav_map) {
                 binding.bottomNav.selectedItemId = R.id.nav_map
-            } else if (LocationHub.state.value.isTracking) {
-                // Sedang melacak: kirim ke latar (service lokasi tetap jalan) alih-alih mematikan Activity + GPS
-                moveTaskToBack(true)
             } else {
-                finish()
+                showExitDialog()
             }
+        }
+    }
+
+    /**
+     * Tombol Kembali di layar utama (Peta): tanya dulu. Tiga pilihan:
+     *  - Tetap berjalan di latar : aplikasi dikirim ke latar, GPS/interkom/musik jalan terus.
+     *  - Hentikan semua & keluar : semua service dihentikan lalu proses aplikasi dimatikan.
+     *  - Batal                   : tetap di aplikasi.
+     */
+    private fun showExitDialog() {
+        if (exitDialog?.isShowing == true) return
+        val running = AppShutdown.anythingRunning()
+        exitDialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.exit_title)
+            .setMessage(if (running) R.string.exit_message_running else R.string.exit_message_idle)
+            .setNeutralButton(R.string.exit_keep) { _, _ -> moveTaskToBack(true) }
+            .setPositiveButton(R.string.exit_stop_all) { _, _ -> stopAllAndExit() }
+            .setNegativeButton(R.string.exit_cancel, null)
+            .show()
+    }
+
+    private fun stopAllAndExit() {
+        Toast.makeText(this, R.string.exit_stopping, Toast.LENGTH_SHORT).show()
+        AppShutdown.stopAll(this)
+        AppShutdown.whenIdle {
+            finishAndRemoveTask()
+            AppShutdown.killProcessSoon()
         }
     }
 
