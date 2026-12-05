@@ -22,7 +22,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /** Satu peringatan untuk banner: [title] baris tebal, [text] baris kecil. [fromGroup] = datang dari rider lain. */
@@ -85,7 +84,7 @@ object GroupAlerts {
             override fun onDataChange(s: DataSnapshot) { serverOffset = s.getValue(Long::class.java) ?: 0L }
             override fun onCancelled(e: DatabaseError) = Unit
         })
-        scope.launch { RiderProfile.room.distinctUntilChanged().collect { attach(it) } }
+        scope.launch { RiderProfile.room.collect { attach(it) } }
     }
 
     @Synchronized
