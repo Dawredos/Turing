@@ -13,6 +13,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.turing.rider.databinding.FragmentTemanBinding
 import com.turing.rider.service.IntercomStateHolder
 import com.turing.rider.service.IntercomTransport
+import com.turing.rider.social.AvatarCache
 import com.turing.rider.social.ChatRepository
 import com.turing.rider.social.FriendRepository
 import com.turing.rider.social.FriendStatus
@@ -26,9 +27,14 @@ import kotlinx.coroutines.launch
 class TemanFragment : Fragment() {
     private var _b: FragmentTemanBinding? = null
     private val b get() = _b!!
-    private val adapter = FriendAdapter { f ->
-        ChatSheet.show(requireActivity().supportFragmentManager, f.riderId, f.callsign)
-    }
+    private val adapter = FriendAdapter(
+        onProfile = { f ->
+            FriendProfileDialog.show(requireActivity().supportFragmentManager, f.riderId, f.callsign, f.color)
+        },
+        onClick = { f ->
+            ChatSheet.show(requireActivity().supportFragmentManager, f.riderId, f.callsign)
+        }
+    )
     private val ticker = flow { while (true) { emit(System.currentTimeMillis()); delay(30_000) } }
 
     override fun onCreateView(i: LayoutInflater, c: ViewGroup?, s: Bundle?): View =
@@ -39,10 +45,17 @@ class TemanFragment : Fragment() {
     override fun onViewCreated(v: View, s: Bundle?) {
         b.rvFriends.layoutManager = LinearLayoutManager(requireContext())
         b.rvFriends.adapter = adapter
+        b.btnAddFriend.setOnClickListener { AddFriendDialog.show(parentFragmentManager) }
+        b.btnMyProfile.setOnClickListener { MyProfileDialog.show(parentFragmentManager) }
         val ctx = requireContext().applicationContext
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(FriendRepository.friends, liveRiderIds(), ChatRepository.unreadCounts, ticker) { friends, live, unread, now ->
+                // Muat foto profil teman di latar (tanpa menghambat daftar)
+                launch {
+                    FriendRepository.friends.map { l -> l.map { it.riderId } }.distinctUntilChanged()
+                        .collect { ids -> AvatarCache.refresh(ctx, ids.take(40)) }
+                }
+                combine(FriendRepository.friends, liveRiderIds(), ChatRepository.unreadCounts, ticker, AvatarCache.version) { friends, live, unread, now, _ ->
                     // Terhubung langsung lewat Nearby = P2P; lewat WebRTC/Firebase presence = Internet
                     val source = if (IntercomStateHolder.state.value.transport == IntercomTransport.P2P) {
                         FriendStatus.sourceP2p(ctx)
@@ -54,7 +67,7 @@ class TemanFragment : Fragment() {
                             ctx, f, f.riderId in live, now,
                             if (f.riderId in live) source else FriendStatus.sourceInternet(ctx)
                         )
-                        FriendRow(f, st.text, st.online, unread[f.riderId] ?: 0)
+                        FriendRow(f, st.text, st.online, unread[f.riderId] ?: 0, AvatarCache.get(ctx, f.riderId))
                     }
                 }.collect { rows ->
                     adapter.submitList(rows)

@@ -5,9 +5,8 @@
     android:layout_marginBottom="12dp" android:clickable="true" android:focusable="true">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:gravity="center_vertical" android:orientation="horizontal" android:padding="16dp">
-        <TextView android:id="@+id/tvAvatar" android:layout_width="44dp" android:layout_height="44dp"
-            android:background="@drawable/bg_color_dot" android:gravity="center"
-            android:textColor="@color/white" android:textSize="18sp" android:textStyle="bold" />
+        <ImageView android:id="@+id/tvAvatar" android:layout_width="48dp" android:layout_height="48dp"
+            android:importantForAccessibility="no" />
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp"
             android:layout_weight="1" android:orientation="vertical">
             <TextView android:id="@+id/tvName" android:layout_width="wrap_content" android:layout_height="wrap_content"

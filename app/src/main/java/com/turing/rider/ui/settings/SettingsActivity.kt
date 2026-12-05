@@ -80,6 +80,14 @@ class SettingsActivity : AppCompatActivity() {
         b.swChatNotif.setOnCheckedChangeListener { _, on -> AppSettings.setChatNotifications(this, on) }
         b.rowChatNotif.setOnClickListener { b.swChatNotif.toggle() }
 
+        b.swLiveAlerts.isChecked = AppSettings.liveAlerts(this)
+        b.swLiveAlerts.setOnCheckedChangeListener { _, on ->
+            AppSettings.setLiveAlerts(this, on)
+            if (on) com.turing.rider.service.AlertService.startIfEnabled(this)
+            else com.turing.rider.service.AlertService.stop(this)
+        }
+        b.rowLiveAlerts.setOnClickListener { b.swLiveAlerts.toggle() }
+
         b.rowSystemNotif.setOnClickListener {
             val i = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)

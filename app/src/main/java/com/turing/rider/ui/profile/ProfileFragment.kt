@@ -62,6 +62,7 @@ class ProfileFragment : Fragment() {
     override fun onViewCreated(v: View, s: Bundle?) {
         bindEmergency()
         bindBackgroundAccess()
+        b.btnMyProfile.setOnClickListener { com.turing.rider.ui.friends.MyProfileDialog.show(parentFragmentManager) }
         b.btnSettings.setOnClickListener {
             startActivity(Intent(requireContext(), SettingsActivity::class.java))
         }

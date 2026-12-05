@@ -6,8 +6,18 @@
     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:text="@string/friends_title" android:textAppearance="@style/TextAppearance.Turing.Title" />
     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:layout_marginTop="4dp" android:layout_marginBottom="16dp"
+        android:layout_marginTop="4dp" android:layout_marginBottom="12dp"
         android:text="@string/friends_subtitle" android:textAppearance="@style/TextAppearance.Turing.Body" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginBottom="12dp" android:orientation="horizontal">
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnAddFriend"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:text="@string/social_add_friend" app:icon="@drawable/ic_add" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnMyProfile"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="8dp"
+            android:layout_weight="1" android:text="@string/social_my_profile" app:icon="@drawable/ic_profile" />
+    </LinearLayout>
     <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvFriends"
         android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
     <com.google.android.material.card.MaterialCardView android:id="@+id/cardEmpty"

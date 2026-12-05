@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.ChildEventListener
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
@@ -13,7 +14,10 @@ import com.google.firebase.database.Query
 import com.google.firebase.database.ServerValue
 import com.google.firebase.database.ValueEventListener
 import com.turing.rider.radar.RadarConfig
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+import kotlin.coroutines.resume
 
 /**
  * Chat teks lewat Firebase Realtime Database (SDK resmi), BUKAN lewat WebRTC DataChannel.
@@ -94,6 +98,24 @@ object FirebaseChat {
             initFailed = true
             Log.e(TAG, "Inisialisasi Firebase gagal", e)
             null
+        }
+    }
+
+    /**
+     * Login anonim Firebase (uid tetap per instalasi). Dipakai Rules `handles`/`profiles`/`invites` untuk menentukan
+     * pemilik data. null bila gagal (offline, atau "Anonymous" belum diaktifkan di Firebase Console).
+     */
+    suspend fun ensureAuth(): String? {
+        val d = database() ?: return null
+        val auth = try { FirebaseAuth.getInstance(d.app) } catch (e: Exception) { return null }
+        auth.currentUser?.let { return it.uid }
+        return withTimeoutOrNull(10_000L) {
+            suspendCancellableCoroutine<String?> { c ->
+                auth.signInAnonymously().addOnCompleteListener { t ->
+                    if (!t.isSuccessful) Log.w(TAG, "Login anonim gagal: ${t.exception?.message}")
+                    if (c.isActive) c.resume(if (t.isSuccessful) t.result?.user?.uid else null)
+                }
+            }
         }
     }
 

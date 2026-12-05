@@ -72,6 +72,7 @@ dependencies {
     // Firebase Realtime Database SDK: chat teks + antrean offline (setPersistenceEnabled)
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-database")
+    implementation("com.google.firebase:firebase-auth")
 
     // WebRTC P2P (Interkom Internet serverless). Fork Android resmi dari Stream, paket tetap org.webrtc.*
     implementation("io.getstream:stream-webrtc-android:1.3.8")

@@ -86,6 +86,7 @@ class MainActivity : AppCompatActivity() {
         setupBackNavigation()
         requestPermissionsIfNeeded()
         observeChatBanner()
+        observeInvites()
         if (savedInstanceState == null) handleChatIntent(intent)
     }
 
@@ -93,11 +94,15 @@ class MainActivity : AppCompatActivity() {
         super.onStart()
         AppVisibility.started()
         ChatRepository.startSync()
+        com.turing.rider.social.SocialDirectory.startListening()
+        com.turing.rider.service.AlertService.startIfEnabled(this)
     }
 
     override fun onDestroy() {
         exitDialog?.dismiss()
         exitDialog = null
+        inviteDialog?.dismiss()
+        inviteDialog = null
         super.onDestroy()
     }
 
@@ -245,7 +250,8 @@ class MainActivity : AppCompatActivity() {
         AppShutdown.stopAll(this)
         AppShutdown.whenIdle {
             finishAndRemoveTask()
-            AppShutdown.killProcessSoon()
+            // Layanan siaga (chat/undangan) dikecualikan: proses dibiarkan hidup agar notifikasi tetap masuk
+            if (!com.turing.rider.util.AppSettings.liveAlerts(this)) AppShutdown.killProcessSoon()
         }
     }
 
@@ -263,6 +269,32 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 ChatRepository.incoming.collect(::showChatBanner)
+            }
+        }
+    }
+
+    private var inviteDialog: androidx.appcompat.app.AlertDialog? = null
+
+    private fun observeInvites() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                com.turing.rider.social.SocialDirectory.pendingInvite.collect { inv ->
+                    inviteDialog?.dismiss()
+                    inviteDialog = null
+                    if (inv == null) return@collect
+                    inviteDialog = MaterialAlertDialogBuilder(this@MainActivity)
+                        .setTitle(R.string.social_invite_title)
+                        .setMessage(getString(R.string.social_invite_msg, inv.fromName,
+                            com.turing.rider.radar.RiderProfile.formatRoom(inv.room)))
+                        .setCancelable(false)
+                        .setPositiveButton(R.string.social_invite_join) { _, _ ->
+                            com.turing.rider.social.SocialDirectory.acceptInvite(this@MainActivity, inv)
+                        }
+                        .setNegativeButton(R.string.social_invite_decline) { _, _ ->
+                            com.turing.rider.social.SocialDirectory.dismissInvite()
+                        }
+                        .show()
+                }
             }
         }
     }

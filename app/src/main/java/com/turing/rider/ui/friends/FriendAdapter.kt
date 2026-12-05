@@ -13,9 +13,12 @@ import com.turing.rider.data.FriendEntity
 import com.turing.rider.databinding.ItemFriendBinding
 import com.turing.rider.radar.RadarPalette
 
-data class FriendRow(val friend: FriendEntity, val status: String, val online: Boolean, val unread: Int)
+data class FriendRow(val friend: FriendEntity, val status: String, val online: Boolean, val unread: Int, val avatar: String = "")
 
-class FriendAdapter(private val onClick: (FriendEntity) -> Unit) :
+class FriendAdapter(
+    private val onProfile: (FriendEntity) -> Unit = {},
+    private val onClick: (FriendEntity) -> Unit
+) :
     ListAdapter<FriendRow, FriendAdapter.VH>(object : DiffUtil.ItemCallback<FriendRow>() {
         override fun areItemsTheSame(a: FriendRow, b: FriendRow) = a.friend.riderId == b.friend.riderId
         override fun areContentsTheSame(a: FriendRow, b: FriendRow) = a == b
@@ -29,8 +32,7 @@ class FriendAdapter(private val onClick: (FriendEntity) -> Unit) :
         val r = getItem(i); val f = r.friend; val ctx = h.itemView.context
         val color = f.color.takeIf { it != 0 } ?: RadarPalette.forId(f.riderId)
         with(h.b) {
-            tvAvatar.backgroundTintList = ColorStateList.valueOf(color)
-            tvAvatar.text = f.callsign.firstOrNull()?.uppercase() ?: "?"
+            com.turing.rider.social.Avatar.bind(tvAvatar, r.avatar, f.callsign, color)
             tvName.text = f.callsign
             tvTouring.text = ctx.getString(R.string.friend_touring, f.tripCount)
             tvStatus.text = r.status
@@ -38,6 +40,8 @@ class FriendAdapter(private val onClick: (FriendEntity) -> Unit) :
             tvUnread.isVisible = r.unread > 0
             tvUnread.text = r.unread.toString()
             root.setOnClickListener { onClick(f) }
+            tvAvatar.setOnClickListener { onProfile(f) }
+            root.setOnLongClickListener { onProfile(f); true }
         }
     }
 }

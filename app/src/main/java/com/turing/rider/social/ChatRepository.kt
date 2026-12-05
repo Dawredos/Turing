@@ -179,8 +179,12 @@ object ChatRepository {
         _incoming.emit(IncomingChat(p.from, name, row.text, p.id))
     }
 
-    private fun shouldRun() =
+    /** Aplikasi tampil atau interkom aktif: sinkron penuh (listener + detak presence). */
+    private fun fullRun() =
         AppVisibility.isForeground || IntercomStateHolder.state.value.status != IntercomStatus.OFF
+
+    /** Layanan siaga hidup: cukup listener pesan (push realtime), tanpa detak presence agar hemat baterai/kuota. */
+    private fun shouldRun() = fullRun() || com.turing.rider.service.AlertService.running
 
     /** Idempoten. Jalan hanya saat aplikasi tampil atau IntercomService aktif (hemat kuota/baterai). */
     fun startSync() {
@@ -193,15 +197,17 @@ object ChatRepository {
                 if (!run) { delay(IDLE_MS); continue }
                 try {
                     val me = RiderProfile.riderId
-                    if (tick % BEAT_EVERY == 0) internet.beat(me, RiderProfile.name.value)
-                    if (tick % PRESENCE_EVERY == 0) refreshPresence()
+                    if (fullRun()) {
+                        if (tick % BEAT_EVERY == 0) internet.beat(me, RiderProfile.name.value)
+                        if (tick % PRESENCE_EVERY == 0) refreshPresence()
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
                     // coba lagi pada siklus berikutnya
                 }
                 tick++
-                delay(RadarConfig.INTERNET_SYNC_INTERVAL_MS)
+                delay(if (fullRun()) RadarConfig.INTERNET_SYNC_INTERVAL_MS else 30_000L)
             }
         }
     }

@@ -156,10 +156,43 @@ Pasang:
         ".read": true,
         ".write": true
       }
+    },
+    "handles": {
+      "$handle": {
+        ".read": "auth != null",
+        ".write": "auth != null && (!data.exists() || data.child('u').val() === auth.uid) && (!newData.exists() || newData.child('u').val() === auth.uid)",
+        ".validate": "newData.hasChildren(['rid','u']) && $handle.matches(/^[a-z0-9_]{3,20}$/)"
+      }
+    },
+    "profiles": {
+      "$rider": {
+        ".read": "auth != null",
+        ".write": "auth != null && (!data.exists() || data.child('u').val() === auth.uid)",
+        ".validate": "newData.child('u').val() === auth.uid && (!newData.child('a').exists() || newData.child('a').val().length <= 40000)"
+      }
+    },
+    "invites": {
+      "$rider": {
+        ".read": "auth != null && root.child('profiles').child($rider).child('u').val() === auth.uid",
+        "$id": {
+          ".write": "auth != null && (!data.exists() ? newData.exists() : (root.child('profiles').child($rider).child('u').val() === auth.uid && !newData.exists()))",
+          ".validate": "newData.hasChildren(['k','f','t']) && root.child('profiles').child(newData.child('f').val()).child('u').val() === auth.uid"
+        }
+      }
     }
   }
 }
 ```
+**ID teman, profil & undangan** (dijaga server): 
+1. Firebase Console -> **Authentication -> Sign-in method -> Anonymous -> Enable** (wajib; tanpa ini ID/profil/undangan gagal).
+2. Tempel Rules `handles`, `profiles`, `invites` di atas. Hanya pemilik (uid login anonim) yang boleh mengubah/hapus ID dan profilnya;
+   undangan hanya bisa dibaca/dihapus penerimanya, dan pengirim tidak bisa memalsukan identitas (`f` harus profil miliknya).
+3. `rooms`, `chats`, `inbox` sengaja tetap terbuka (tidak butuh login) agar fitur lama tidak berubah.
+Reinstall aplikasi = identitas baru (riderId dan uid baru), jadi ID lama tidak bisa diklaim kembali oleh instalasi baru.
+
+**Notifikasi siaga**: Pengaturan -> "Notifikasi siaga" (bawaan aktif) menjalankan layanan latar kecil agar chat dan undangan tetap masuk
+saat aplikasi ditutup, termasuk setelah "Hentikan semua & keluar" (dikecualikan) dan setelah HP restart. Matikan lewat saklar yang sama.
+Di HP Xiaomi/Oppo/Vivo/Realme aktifkan juga Autostart + "Tanpa pembatasan" baterai (lihat Checklist latar belakang).
 Struktur chat: `chats/<kodeRuang>/messages/<pushId>` (kode ruang = dua riderId diurutkan, digabung `_`), ditulis dengan `push()` +
 `ServerValue.TIMESTAMP`. `inbox/<rider>/<kodeRuang>` hanya petunjuk agar rider yang belum jadi teman tetap menemukan ruangnya.
 Path `messages/<rider>` (versi sebelumnya) dan `chats/<id>` (REST lama) tidak dipakai lagi dan boleh dihapus dari Rules.
