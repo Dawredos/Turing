@@ -18,18 +18,33 @@ object FriendRepository {
     private const val TOURING_GAP_MS = 6 * 3_600_000L // jeda >6 jam = sesi touring baru
 
     private lateinit var dao: FriendDao
+    private lateinit var chatDao: com.turing.rider.data.ChatDao
+    private var removedPrefs: android.content.SharedPreferences? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lastWrite = ConcurrentHashMap<String, Long>()
 
     fun init(ctx: Context) {
-        if (!::dao.isInitialized) dao = TuringDatabase.get(ctx).friendDao()
+        if (!::dao.isInitialized) {
+            val db = TuringDatabase.get(ctx)
+            dao = db.friendDao()
+            chatDao = db.chatDao()
+            removedPrefs = ctx.applicationContext.getSharedPreferences("myturing_removed_friends", Context.MODE_PRIVATE)
+        }
     }
 
     val friends: Flow<List<FriendEntity>> get() = dao.observeAll()
 
     /** Auto-simpan: dipanggil saat rider terhubung via NearbyIntercom/WebRTC, muncul segar di Radar, atau mengirim chat. */
-    fun onPaired(riderId: String, callsign: String, color: Int = 0, seenAt: Long = System.currentTimeMillis()) {
+    fun onPaired(
+        riderId: String, callsign: String, color: Int = 0, seenAt: Long = System.currentTimeMillis(),
+        explicit: Boolean = false
+    ) {
         if (riderId.isBlank() || riderId == RiderProfile.riderId) return
+        // Teman yang sudah dihapus tidak disimpan otomatis lagi; hanya "Tambah teman" (explicit) yang memulihkannya
+        if (isRemoved(riderId)) {
+            if (!explicit) return
+            removedPrefs?.edit()?.remove(riderId)?.apply()
+        }
         val now = System.currentTimeMillis()
         val prev = lastWrite[riderId]
         if (prev != null && now - prev < THROTTLE_MS) return
@@ -47,6 +62,18 @@ object FriendRepository {
                     tripCount = (old?.tripCount ?: 0) + if (newTouring) 1 else 0
                 )
             )
+        }
+    }
+
+    private fun isRemoved(id: String) = removedPrefs?.contains(id) == true
+
+    /** Hapus teman beserta riwayat chat di HP ini, dan jangan simpan otomatis lagi. */
+    fun remove(riderId: String) {
+        removedPrefs?.edit()?.putLong(riderId, System.currentTimeMillis())?.apply()
+        lastWrite.remove(riderId)
+        scope.launch {
+            dao.delete(riderId)
+            chatDao.deleteFor(riderId)
         }
     }
 

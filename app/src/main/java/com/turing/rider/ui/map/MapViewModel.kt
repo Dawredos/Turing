@@ -18,6 +18,11 @@ import com.turing.rider.navigation.RouteResult
 import com.turing.rider.navigation.RouteTracker
 import com.turing.rider.navigation.SearchUi
 import com.turing.rider.radar.RadarController
+import com.turing.rider.radar.RadarMode
+import com.turing.rider.service.IntercomStateHolder
+import com.turing.rider.service.IntercomStatus
+import com.turing.rider.service.IntercomTransport
+import com.turing.rider.weather.RainMonitor
 import com.turing.rider.radar.RadarState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -73,6 +78,14 @@ class MapViewModel(private val app: Application) : AndroidViewModel(app) {
     val search: StateFlow<SearchUi> = _search.asStateFlow()
 
     private var routeTracker: RouteTracker? = null
+
+    /** Peringatan hujan di rute; kirim ke rombongan hanya bila rider sedang di mode Internet (radar atau interkom). */
+    private val rain = RainMonitor(app, viewModelScope) {
+        val r = radar.value
+        val i = IntercomStateHolder.state.value
+        (r.enabled && r.mode == RadarMode.INTERNET) ||
+            (i.status != IntercomStatus.OFF && i.transport == IntercomTransport.INTERNET)
+    }
     private var navJob: Job? = null
     private var searchJob: Job? = null
     private var navStartId = 0
@@ -180,6 +193,7 @@ class MapViewModel(private val app: Application) : AndroidViewModel(app) {
         navJob?.cancel()
         val startId = ++navStartId
         routeTracker = null
+        rain.reset()
         _nav.value = NavState(status = NavStatus.LOADING, destination = dest, destinationName = name, startId = startId)
 
         navJob = viewModelScope.launch {
@@ -196,6 +210,7 @@ class MapViewModel(private val app: Application) : AndroidViewModel(app) {
     fun stopNavigation() {
         navJob?.cancel()
         routeTracker = null
+        rain.reset()
         offRouteHits = 0
         _nav.value = NavState()
     }
@@ -259,6 +274,8 @@ class MapViewModel(private val app: Application) : AndroidViewModel(app) {
                 etaMillis = now + (remainingSec * 1000).toLong()
             )
         }
+
+        rain.onProgress(rt, progress.remainingMeters, speedEma)
 
         // Keluar jalur beberapa kali berturut-turut -> hitung ulang rute dari posisi sekarang
         if (progress.offRouteMeters > OFF_ROUTE_METERS) offRouteHits++ else offRouteHits = 0

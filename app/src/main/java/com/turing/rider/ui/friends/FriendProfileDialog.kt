@@ -50,15 +50,17 @@ class FriendProfileDialog : DialogFragment() {
             .setView(b.root)
             .setPositiveButton(R.string.social_chat) { _, _ -> ChatSheet.show(parentFragmentManager, id, name) }
             .setNeutralButton(R.string.social_invite) { _, _ ->
-                SocialDirectory.sendInvite(id) { ok ->
+                SocialDirectory.sendInvite(id) { r ->
                     val app = ctx.applicationContext
-                    Toast.makeText(
-                        app,
-                        if (ok) app.getString(R.string.social_invite_sent, name, com.turing.rider.radar.RiderProfile.formatRoom(
-                            com.turing.rider.radar.RiderProfile.room.value))
-                        else app.getString(R.string.social_offline),
-                        Toast.LENGTH_LONG
-                    ).show()
+                    val msg = when (r) {
+                        com.turing.rider.social.InviteResult.SENT -> app.getString(
+                            R.string.social_invite_sent, name,
+                            com.turing.rider.radar.RiderProfile.formatRoom(com.turing.rider.radar.RiderProfile.room.value)
+                        )
+                        com.turing.rider.social.InviteResult.NEED_INTERNET_MODE -> app.getString(R.string.invite_need_internet)
+                        com.turing.rider.social.InviteResult.FAILED -> app.getString(R.string.invite_failed)
+                    }
+                    Toast.makeText(app, msg, Toast.LENGTH_LONG).show()
                 }
             }
             .setNegativeButton(R.string.common_close, null)

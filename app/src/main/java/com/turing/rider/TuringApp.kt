@@ -25,6 +25,7 @@ class TuringApp : Application() {
         ChatRepository.init(this)
         FriendRepository.init(this)
         com.turing.rider.social.SocialDirectory.init(this)
+        com.turing.rider.social.GroupAlerts.init(this)
         // Tema terang saja: kontras maksimal di bawah sinar matahari
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
 

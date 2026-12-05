@@ -107,28 +107,5 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- 4. Pelacakan di latar belakang -->
-        <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginBottom="16dp">
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/profile_bg_title" android:textAppearance="@style/TextAppearance.Turing.Label" />
-                <TextView android:id="@+id/tvBgLocStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
-                    android:textAppearance="@style/TextAppearance.Turing.Body" />
-                <com.google.android.material.button.MaterialButton android:id="@+id/btnBgLocation" style="?attr/materialButtonOutlinedStyle"
-                    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
-                    android:text="@string/profile_bg_btn_location" />
-                <TextView android:id="@+id/tvBgBatteryStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp"
-                    android:textAppearance="@style/TextAppearance.Turing.Body" />
-                <com.google.android.material.button.MaterialButton android:id="@+id/btnBgBattery" style="?attr/materialButtonOutlinedStyle"
-                    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
-                    android:text="@string/profile_bg_btn_battery" />
-                <com.google.android.material.button.MaterialButton android:id="@+id/btnBgChecklist"
-                    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp"
-                    android:text="@string/profile_bg_btn_checklist" />
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp"
-                    android:text="@string/profile_bg_guide" android:textAppearance="@style/TextAppearance.Turing.Body" android:textSize="13sp" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

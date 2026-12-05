@@ -71,6 +71,7 @@ class AlertService : Service() {
         }
         ChatRepository.startSync()
         SocialDirectory.startListening()
+        com.turing.rider.social.GroupAlerts.startListening(this)
         return START_STICKY
     }
 

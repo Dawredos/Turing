@@ -4,7 +4,16 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Toast
 import androidx.core.view.isVisible
+import androidx.core.widget.doAfterTextChanged
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.turing.rider.R
+import com.turing.rider.data.FriendEntity
+import com.turing.rider.radar.RiderProfile
+import com.turing.rider.social.InviteResult
+import com.turing.rider.social.SocialDirectory
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -27,14 +36,42 @@ import kotlinx.coroutines.launch
 class TemanFragment : Fragment() {
     private var _b: FragmentTemanBinding? = null
     private val b get() = _b!!
+    private val query = MutableStateFlow("")
+    private val onlineOnly = MutableStateFlow(false)
+
     private val adapter = FriendAdapter(
+        onChat = { f -> ChatSheet.show(requireActivity().supportFragmentManager, f.riderId, f.callsign) },
         onProfile = { f ->
             FriendProfileDialog.show(requireActivity().supportFragmentManager, f.riderId, f.callsign, f.color)
         },
-        onClick = { f ->
-            ChatSheet.show(requireActivity().supportFragmentManager, f.riderId, f.callsign)
-        }
+        onInvite = { f -> invite(f) },
+        onDelete = { f -> confirmDelete(f) }
     )
+
+    private fun invite(f: FriendEntity) {
+        val app = requireContext().applicationContext
+        SocialDirectory.sendInvite(f.riderId) { r ->
+            val msg = when (r) {
+                InviteResult.SENT -> app.getString(R.string.social_invite_sent, f.callsign, RiderProfile.formatRoom(RiderProfile.room.value))
+                InviteResult.NEED_INTERNET_MODE -> app.getString(R.string.invite_need_internet)
+                InviteResult.FAILED -> app.getString(R.string.invite_failed)
+            }
+            Toast.makeText(app, msg, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun confirmDelete(f: FriendEntity) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.friend_delete_title)
+            .setMessage(getString(R.string.friend_delete_msg, f.callsign))
+            .setPositiveButton(R.string.friend_delete_confirm) { _, _ ->
+                FriendRepository.remove(f.riderId)
+                Toast.makeText(requireContext().applicationContext, getString(R.string.friend_deleted, f.callsign), Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(R.string.common_cancel, null)
+            .show()
+    }
+
     private val ticker = flow { while (true) { emit(System.currentTimeMillis()); delay(30_000) } }
 
     override fun onCreateView(i: LayoutInflater, c: ViewGroup?, s: Bundle?): View =
@@ -46,7 +83,8 @@ class TemanFragment : Fragment() {
         b.rvFriends.layoutManager = LinearLayoutManager(requireContext())
         b.rvFriends.adapter = adapter
         b.btnAddFriend.setOnClickListener { AddFriendDialog.show(parentFragmentManager) }
-        b.btnMyProfile.setOnClickListener { MyProfileDialog.show(parentFragmentManager) }
+        b.etSearch.doAfterTextChanged { query.value = it?.toString().orEmpty().trim() }
+        b.chipsFilter.setOnCheckedStateChangeListener { _, ids -> onlineOnly.value = ids.contains(R.id.chipOnline) }
         val ctx = requireContext().applicationContext
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -69,10 +107,17 @@ class TemanFragment : Fragment() {
                         )
                         FriendRow(f, st.text, st.online, unread[f.riderId] ?: 0, AvatarCache.get(ctx, f.riderId))
                     }
-                }.collect { rows ->
-                    adapter.submitList(rows)
-                    b.cardEmpty.isVisible = rows.isEmpty()
-                }
+                }.combine(query) { rows, q -> rows to q }
+                    .combine(onlineOnly) { (rows, q), online ->
+                        Triple(rows, rows.filter { r ->
+                            (!online || r.online) && (q.isEmpty() || r.friend.callsign.contains(q, ignoreCase = true))
+                        }, online || q.isNotEmpty())
+                    }.collect { (all, shown, filtering) ->
+                        adapter.submitList(shown)
+                        b.cardEmpty.isVisible = all.isEmpty()
+                        b.tvNoMatch.isVisible = all.isNotEmpty() && shown.isEmpty() && filtering
+                        b.tvCount.text = getString(R.string.friends_count_fmt, all.size)
+                    }
             }
         }
     }

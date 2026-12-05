@@ -9,6 +9,7 @@ object AppSettings {
     private const val KEY_CHAT_NOTIF = "chat_notifications"
     private const val KEY_MUSIC_SHARE = "music_share"
     private const val KEY_LIVE_ALERTS = "live_alerts"
+    private const val KEY_RAIN_ALERTS = "rain_alerts"
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -31,4 +32,9 @@ object AppSettings {
     fun liveAlerts(c: Context): Boolean = prefs(c).getBoolean(KEY_LIVE_ALERTS, true)
 
     fun setLiveAlerts(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_LIVE_ALERTS, on).apply()
+
+    /** Peringatan hujan di rute (Open-Meteo) + kirim otomatis ke rombongan (bawaan: ya). */
+    fun rainAlerts(c: Context): Boolean = prefs(c).getBoolean(KEY_RAIN_ALERTS, true)
+
+    fun setRainAlerts(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_RAIN_ALERTS, on).apply()
 }

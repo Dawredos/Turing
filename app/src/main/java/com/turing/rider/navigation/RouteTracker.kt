@@ -27,6 +27,24 @@ class RouteTracker(private val points: List<GeoPoint>) {
         totalMeters = cumulative.last()
     }
 
+    /** Titik di jalur pada jarak [along] meter dari awal rute (dijepit ke ujung-ujung rute). */
+    fun pointAtAlong(along: Double): GeoPoint {
+        if (along <= 0.0) return points.first()
+        if (along >= totalMeters) return points.last()
+        var lo = 0
+        var hi = points.size - 1
+        while (hi - lo > 1) {
+            val mid = (lo + hi) ushr 1
+            if (cumulative[mid] <= along) lo = mid else hi = mid
+        }
+        val seg = cumulative[hi] - cumulative[lo]
+        val t = if (seg <= 1e-9) 0.0 else (along - cumulative[lo]) / seg
+        return GeoPoint(
+            points[lo].latitude + t * (points[hi].latitude - points[lo].latitude),
+            points[lo].longitude + t * (points[hi].longitude - points[lo].longitude)
+        )
+    }
+
     fun progress(lat: Double, lon: Double): Progress {
         val mPerDegLat = 110_540.0
         val mPerDegLon = 111_320.0 * cos(Math.toRadians(lat))

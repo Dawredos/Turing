@@ -87,6 +87,7 @@ class MainActivity : AppCompatActivity() {
         requestPermissionsIfNeeded()
         observeChatBanner()
         observeInvites()
+        observeGroupAlerts()
         if (savedInstanceState == null) handleChatIntent(intent)
     }
 
@@ -95,6 +96,7 @@ class MainActivity : AppCompatActivity() {
         AppVisibility.started()
         ChatRepository.startSync()
         com.turing.rider.social.SocialDirectory.startListening()
+        com.turing.rider.social.GroupAlerts.startListening(this)
         com.turing.rider.service.AlertService.startIfEnabled(this)
     }
 
@@ -299,15 +301,31 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun observeGroupAlerts() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                com.turing.rider.social.GroupAlerts.banner.collect { a ->
+                    showBanner(a.title, a.text, R.drawable.ic_rain, 10_000L) { }
+                }
+            }
+        }
+    }
+
     private fun showChatBanner(m: IncomingChat) {
         if (ChatRepository.activeChatId == m.friendId) return
+        showBanner(m.callsign, m.text, R.drawable.ic_group, 4_000L) { openChat(m.friendId, m.callsign) }
+    }
+
+    private fun showBanner(title: String, text: String, icon: Int, durationMs: Long, onTap: () -> Unit) {
         with(binding) {
-            bannerTitle.text = m.callsign
-            bannerText.text = m.text
+            bannerTitle.text = title
+            bannerText.text = text
+            bannerIcon.setImageResource(icon)
+            bannerIcon.imageTintList = if (icon == R.drawable.ic_group) android.content.res.ColorStateList.valueOf(Color.WHITE) else null
             chatBanner.setOnClickListener {
                 chatBanner.removeCallbacks(hideBanner)
                 chatBanner.isVisible = false
-                openChat(m.friendId, m.callsign)
+                onTap()
             }
             chatBanner.removeCallbacks(hideBanner)
             chatBanner.animate().cancel()
@@ -316,7 +334,7 @@ class MainActivity : AppCompatActivity() {
                 chatBanner.translationY = -300f
             }
             chatBanner.animate().translationY(0f).setDuration(200).start()
-            chatBanner.postDelayed(hideBanner, 4_000)
+            chatBanner.postDelayed(hideBanner, durationMs)
         }
     }
 

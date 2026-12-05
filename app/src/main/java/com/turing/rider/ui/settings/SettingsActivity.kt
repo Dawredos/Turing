@@ -88,6 +88,10 @@ class SettingsActivity : AppCompatActivity() {
         }
         b.rowLiveAlerts.setOnClickListener { b.swLiveAlerts.toggle() }
 
+        b.swRainAlerts.isChecked = AppSettings.rainAlerts(this)
+        b.swRainAlerts.setOnCheckedChangeListener { _, on -> AppSettings.setRainAlerts(this, on) }
+        b.rowRainAlerts.setOnClickListener { b.swRainAlerts.toggle() }
+
         b.rowSystemNotif.setOnClickListener {
             val i = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)

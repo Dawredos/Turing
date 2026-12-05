@@ -65,6 +65,9 @@ interface FriendDao {
     @Query("SELECT rider_id FROM friends")
     suspend fun ids(): List<String>
 
+    @Query("DELETE FROM friends WHERE rider_id = :id")
+    suspend fun delete(id: String)
+
     @Upsert
     suspend fun upsert(f: FriendEntity)
 
@@ -88,6 +91,9 @@ interface ChatDao {
 
     @Query("SELECT * FROM chat_messages WHERE id = :id")
     suspend fun get(id: String): ChatMessageEntity?
+
+    @Query("DELETE FROM chat_messages WHERE friend_id = :f")
+    suspend fun deleteFor(f: String)
 
     @Query("UPDATE chat_messages SET is_read = 1 WHERE friend_id = :f AND is_read = 0")
     suspend fun markRead(f: String)

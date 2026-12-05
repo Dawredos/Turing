@@ -157,6 +157,15 @@ Pasang:
         ".write": true
       }
     },
+    "alerts": {
+      "$room": {
+        ".read": true,
+        "$id": {
+          ".write": true,
+          ".validate": "newData.hasChildren(['f','m','t']) && newData.child('m').isString() && newData.child('m').val().length <= 120"
+        }
+      }
+    },
     "handles": {
       "$handle": {
         ".read": "auth != null",
@@ -258,3 +267,12 @@ memutar lagu yang sama serempak. Audio tidak lewat mikrofon:
 - Semua rider harus mengaktifkan saklar "Dengar bareng". Pemilik sesi (yang terakhir memilih lagu) menentukan lagu berikutnya.
 - Tes manual: 2-3 HP, Interkom ON (P2P lalu Internet), aktifkan saklar di semua HP, pilih lagu di satu HP, cek serempak,
   jeda/geser dari HP lain, lalu pilih lagu baru yang belum ada di HP lain (cek progress terkirim).
+
+
+---
+
+# Peringatan hujan di rute (Open-Meteo)
+Saat navigasi aktif, tiap 5 menit aplikasi mengambil prakiraan `minutely_15` Open-Meteo (gratis, tanpa API key) untuk 6 titik di rute
+di depan rider (sampai 45 menit perjalanan), menghitung perkiraan waktu tiba di tiap titik, lalu menampilkan banner
+"Hujan N menit lagi di depan". Bila rider memakai mode Internet (Radar atau Interkom), pesan yang sama dikirim otomatis ke rombongan
+lewat `alerts/<kodeRuang>` (Rules `alerts` wajib ditambahkan). Peringatan paling cepat sekali per 15 menit. Matikan di Pengaturan.

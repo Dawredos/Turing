@@ -21,3 +21,5 @@ data class Invite(
 )
 
 enum class HandleResult { OK, INVALID, TAKEN, OFFLINE, AUTH_FAILED }
+
+enum class InviteResult { SENT, FAILED, NEED_INTERNET_MODE }

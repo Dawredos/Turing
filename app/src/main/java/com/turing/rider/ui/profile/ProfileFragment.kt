@@ -39,29 +39,13 @@ class ProfileFragment : Fragment() {
     private val tripAdapter = TripAdapter()
     private val idr = Locale("id", "ID")
 
-    private val backgroundLocationLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            val v = _b ?: return@registerForActivityResult
-            renderBackgroundAccess()
-            Snackbar.make(
-                v.root, if (granted) R.string.bg_loc_granted_info else R.string.bg_loc_denied_info, Snackbar.LENGTH_LONG
-            ).show()
-        }
-
     override fun onCreateView(i: LayoutInflater, c: ViewGroup?, s: Bundle?): View =
         FragmentProfileBinding.inflate(i, c, false).also { _b = it }.root
 
     override fun onDestroyView() { _b = null; super.onDestroyView() }
 
-    override fun onResume() {
-        super.onResume()
-        // Tab ini disembunyikan/ditampilkan (bukan dibuat ulang): segarkan status tiap kembali, mis. dari halaman pengaturan
-        if (_b != null) renderBackgroundAccess()
-    }
-
     override fun onViewCreated(v: View, s: Bundle?) {
         bindEmergency()
-        bindBackgroundAccess()
         b.btnMyProfile.setOnClickListener { com.turing.rider.ui.friends.MyProfileDialog.show(parentFragmentManager) }
         b.btnSettings.setOnClickListener {
             startActivity(Intent(requireContext(), SettingsActivity::class.java))
@@ -103,43 +87,6 @@ class ProfileFragment : Fragment() {
                 .apply()
             Snackbar.make(b.root, R.string.profile_saved, Snackbar.LENGTH_SHORT).show()
         }
-    }
-
-    /** Izin lokasi latar belakang + pengecualian baterai. Keduanya HANYA dijalankan saat tombol ditekan. */
-    private fun bindBackgroundAccess() {
-        b.btnBgLocation.setOnClickListener {
-            val ctx = requireContext()
-            if (!BackgroundLocationPermission.hasFine(ctx)) {
-                Snackbar.make(b.root, R.string.map_permission_needed, Snackbar.LENGTH_LONG).show()
-                return@setOnClickListener
-            }
-            BackgroundLocationPermission.showRationale(ctx) {
-                backgroundLocationLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-            }
-        }
-        b.btnBgBattery.setOnClickListener {
-            if (!BatteryOptimizationHelper.requestIgnore(requireContext())) {
-                Snackbar.make(b.root, R.string.profile_bg_battery_failed, Snackbar.LENGTH_LONG).show()
-            }
-        }
-        b.btnBgChecklist.setOnClickListener { BackgroundSetupDialog.show(parentFragmentManager) }
-        renderBackgroundAccess()
-    }
-
-    private fun renderBackgroundAccess() {
-        val ctx = context ?: return
-        val granted = BackgroundLocationPermission.isGranted(ctx)
-        b.tvBgLocStatus.setText(
-            when {
-                !BackgroundLocationPermission.isApplicable() -> R.string.profile_bg_loc_na
-                granted -> R.string.profile_bg_loc_granted
-                else -> R.string.profile_bg_loc_denied
-            }
-        )
-        b.btnBgLocation.isVisible = !granted
-        val ignoring = BatteryOptimizationHelper.isIgnoring(ctx)
-        b.tvBgBatteryStatus.setText(if (ignoring) R.string.profile_bg_battery_ok else R.string.profile_bg_battery_on)
-        b.btnBgBattery.isVisible = !ignoring
     }
 
     private fun TextView.str() = text?.toString()?.trim().orEmpty()

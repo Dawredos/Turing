@@ -30,6 +30,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -282,29 +283,38 @@ object SocialDirectory {
 
     /** Simpan sebagai teman di perangkat ini, lalu kabari pihak lain agar otomatis menambahkan balik. */
     fun addFriend(p: PublicProfile) {
-        FriendRepository.onPaired(p.riderId, p.name, p.color)
+        FriendRepository.onPaired(p.riderId, p.name, p.color, explicit = true)
         push(p.riderId, "friend", "")
     }
 
-    /** Undang [toId] masuk ke ruang interkom internet kita. Menyalakan mode Internet agar kode ruang berlaku. */
-    fun sendInvite(toId: String, done: (Boolean) -> Unit) {
+    /**
+     * Undang [toId] masuk ke ruang interkom internet kita. Hasil dikirim ke [done] di MAIN thread.
+     * Undangan memakai mode Internet; bila interkom offline sedang aktif, hasilnya [InviteResult.NEED_INTERNET_MODE].
+     */
+    fun sendInvite(toId: String, done: (InviteResult) -> Unit) {
         val room = RiderProfile.room.value
-        if (room.isBlank() || FirebaseChat.database() == null) return done(false)
-        if (!RiderProfile.internetIntercom.value && IntercomStateHolder.state.value.status == IntercomStatus.OFF) {
+        val st = IntercomStateHolder.state.value
+        if (st.status != IntercomStatus.OFF && st.transport != IntercomTransport.INTERNET) {
+            done(InviteResult.NEED_INTERNET_MODE); return
+        }
+        if (room.isBlank() || FirebaseChat.database() == null) { done(InviteResult.FAILED); return }
+        if (!RiderProfile.internetIntercom.value && st.status == IntercomStatus.OFF) {
             RiderProfile.setInternetIntercom(true)
             IntercomStateHolder.setTransport(IntercomTransport.INTERNET)
         }
-        push(toId, "invite", room, done)
+        push(toId, "invite", room) { ok -> done(if (ok) InviteResult.SENT else InviteResult.FAILED) }
     }
 
     private fun push(toId: String, kind: String, room: String, done: ((Boolean) -> Unit)? = null) {
         val db = FirebaseChat.database()
         if (db == null) { done?.invoke(false); return }
         scope.launch {
+            // Callback selalu di main thread (pemanggil menampilkan Toast/UI)
+            suspend fun finish(ok: Boolean) { withContext(Dispatchers.Main) { done?.invoke(ok) } }
             val uid = FirebaseChat.ensureAuth()
-            if (uid == null) { done?.invoke(false); return@launch }
+            if (uid == null) { finish(false); return@launch }
             // Rules memeriksa bahwa pengirim (f) = pemilik profil: pastikan profil kita sudah ada di server
-            if (!writeProfile(uid)) { done?.invoke(false); return@launch }
+            if (!writeProfile(uid)) { finish(false); return@launch }
             val ref = db.getReference(INVITES).child(toId).push()
             val data = mapOf(
                 "k" to kind, "f" to RiderProfile.riderId, "n" to RiderProfile.name.value,
@@ -315,7 +325,7 @@ object SocialDirectory {
                     ref.setValue(data).addOnCompleteListener { t -> if (c.isActive) c.resume(t.isSuccessful) }
                 }
             } ?: false
-            done?.invoke(ok)
+            finish(ok)
         }
     }
 
