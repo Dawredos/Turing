@@ -6,6 +6,7 @@ import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import com.turing.rider.location.LocationHub
+import com.turing.rider.music.MusicShare
 import com.turing.rider.service.IntercomService
 import com.turing.rider.service.IntercomStateHolder
 import com.turing.rider.service.IntercomStatus
@@ -27,12 +28,12 @@ object AppShutdown {
     fun anythingRunning(): Boolean =
         LocationHub.state.value.isTracking ||
             IntercomStateHolder.state.value.status != IntercomStatus.OFF ||
-            MusicStateHolder.state.value.active
+            MusicStateHolder.state.value.active || MusicShare.standby
 
     /** Minta setiap bagian berhenti. Service menutup dirinya sendiri secara berurutan (tanpa memutus paksa). */
     fun stopAll(context: Context) {
         val app = context.applicationContext
-        if (MusicStateHolder.state.value.active) MusicService.stop(app)
+        if (MusicStateHolder.state.value.active || MusicShare.standby) MusicService.stop(app)
         IntercomService.stop(app) // sudah melewati bila interkom OFF
         if (LocationHub.state.value.isTracking) LocationHub.requestStopAll() // GPS mati; radar ikut mati lewat MapViewModel
     }

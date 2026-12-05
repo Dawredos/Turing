@@ -7,6 +7,7 @@ object AppSettings {
     private const val PREFS = "myturing_settings"
     private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
     private const val KEY_CHAT_NOTIF = "chat_notifications"
+    private const val KEY_MUSIC_SHARE = "music_share"
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -19,4 +20,9 @@ object AppSettings {
     fun chatNotifications(c: Context): Boolean = prefs(c).getBoolean(KEY_CHAT_NOTIF, true)
 
     fun setChatNotifications(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_CHAT_NOTIF, on).apply()
+
+    /** "Dengar bareng": putar lagu serempak dengan rider yang tersambung lewat Interkom (bawaan: mati). */
+    fun musicShare(c: Context): Boolean = prefs(c).getBoolean(KEY_MUSIC_SHARE, false)
+
+    fun setMusicShare(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_MUSIC_SHARE, on).apply()
 }

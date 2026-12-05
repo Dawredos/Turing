@@ -176,7 +176,7 @@ class LocationService : Service() {
         private const val ACTION_STOP = "com.turing.rider.action.LOCATION_STOP"
 
         private const val CHANNEL_ID = "turing_location"
-        private const val NOTIFICATION_ID = 1002 // Interkom = 1001
+        private const val NOTIFICATION_ID = 1003 // Interkom = 1001, Musik = 1002
         private const val MAX_WAKELOCK_MS = 12 * 60 * 60 * 1000L
 
         /**

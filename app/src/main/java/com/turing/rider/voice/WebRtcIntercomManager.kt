@@ -21,7 +21,9 @@ import org.webrtc.RtpTransceiver
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
 import org.webrtc.audio.JavaAudioDeviceModule
+import java.nio.ByteBuffer
 import java.security.SecureRandom
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
@@ -109,6 +111,10 @@ class WebRtcIntercomManager(
         fun onNetStatus(status: NetStatus)
         fun onActivity(transmitting: Boolean, incoming: Boolean)
         fun onError(message: String)
+        /** Paket "Dengar bareng" dari rider [peerId] (format "net:<id>", sama dengan Peer.id). Dipanggil dari thread WebRTC. */
+        fun onMusicPacket(peerId: String, data: ByteArray) {}
+        /** Saluran data musik ke seorang rider terbuka atau tertutup. */
+        fun onMusicChannelChanged() {}
     }
 
     private data class PeerInfo(val id: String, val name: String, val session: String, val ts: Long)
@@ -157,7 +163,8 @@ class WebRtcIntercomManager(
     private val links = HashMap<String, Link>()
     private val seenKeys = LinkedHashSet<String>()
     private val deferred = ArrayList<Pair<String, JSONObject>>()
-    private var lastPeers: List<Peer> = emptyList()
+    @Volatile private var lastPeers: List<Peer> = emptyList()
+    private val musicChannels = ConcurrentHashMap<String, DataChannel>()
     private var incomingUntil = 0L
     private var transmitUntil = 0L
     private var lastTx = false
@@ -178,6 +185,45 @@ class WebRtcIntercomManager(
     // ---------------------------------------------------------------- API publik
 
     fun start() = post { doStart() }
+
+    // ---- "Dengar bareng": saluran data (SCTP) per rider, dipakai untuk perintah putar + file lagu ----
+
+    /** Rider yang saluran musiknya terbuka (format Peer.id: "net:<id>"). Aman dipanggil dari thread mana pun. */
+    fun musicPeerIds(): List<String> =
+        musicChannels.entries.filter { it.value.state() == DataChannel.State.OPEN }.map { "net:${it.key}" }
+
+    fun musicNameOf(peerKey: String): String = lastPeers.firstOrNull { it.id == peerKey }?.name ?: "Rider"
+
+    /** @return false jika saluran belum terbuka / penuh. [data] sebaiknya <= 16 KB. */
+    fun sendMusic(peerKey: String, data: ByteArray): Boolean {
+        val ch = musicChannels[peerKey.removePrefix("net:")] ?: return false
+        return try {
+            ch.state() == DataChannel.State.OPEN && ch.send(DataChannel.Buffer(ByteBuffer.wrap(data), true))
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun musicBacklog(peerKey: String): Long =
+        try { musicChannels[peerKey.removePrefix("net:")]?.bufferedAmount() ?: 0L } catch (_: Throwable) { 0L }
+
+    private fun attachMusicChannel(link: Link, ch: DataChannel) {
+        musicChannels[link.peerId] = ch
+        val key = "net:${link.peerId}"
+        ch.registerObserver(object : DataChannel.Observer {
+            override fun onBufferedAmountChange(previousAmount: Long) {}
+            override fun onStateChange() {
+                Log.i(TAG, "[$room] saluran musik $key: ${ch.state()}")
+                listener.onMusicChannelChanged()
+            }
+            override fun onMessage(buffer: DataChannel.Buffer) {
+                if (!buffer.binary) return
+                val bytes = ByteArray(buffer.data.remaining())
+                buffer.data.get(bytes)
+                listener.onMusicPacket(key, bytes)
+            }
+        })
+    }
 
     fun stop() = post { doStop() }
 
@@ -568,6 +614,14 @@ class WebRtcIntercomManager(
                 }
             }
 
+            override fun onDataChannel(channel: DataChannel?) {
+                val ch = channel ?: return
+                post {
+                    val l = holder[0] ?: return@post
+                    if (!l.closed && l.peerId == peerId) attachMusicChannel(l, ch)
+                }
+            }
+
             override fun onTrack(transceiver: RtpTransceiver?) {
                 val remote = transceiver?.receiver?.track() as? AudioTrack ?: return
                 post {
@@ -593,6 +647,11 @@ class WebRtcIntercomManager(
     private fun closeLink(peerId: String, notify: Boolean = true) {
         val link = links.remove(peerId) ?: return
         link.closed = true
+        musicChannels.remove(peerId)?.let { ch ->
+            try { ch.unregisterObserver() } catch (_: Throwable) { }
+            try { ch.close() } catch (_: Throwable) { }
+            try { ch.dispose() } catch (_: Throwable) { }
+        }
         try { link.pc.close() } catch (_: Throwable) { }
         try { link.pc.dispose() } catch (_: Throwable) { }
         if (notify) notifyPeers()
@@ -601,6 +660,11 @@ class WebRtcIntercomManager(
     /** Sisi offerer: buat koneksi + offer lalu kirim lewat Firebase. */
     private fun connect(p: PeerInfo) {
         val link = newLink(p.id, p.name, p.session) ?: return
+        // Saluran data untuk "Dengar bareng": dibuat oleh sisi offerer, sisi lain menerimanya lewat onDataChannel
+        try {
+            link.pc.createDataChannel("music", DataChannel.Init().apply { ordered = true })
+                ?.let { attachMusicChannel(link, it) }
+        } catch (_: Throwable) { }
         link.pc.createOffer(object : SdpAdapter() {
             override fun onCreateSuccess(desc: SessionDescription?) {
                 val d = desc ?: return

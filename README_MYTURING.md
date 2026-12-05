@@ -210,3 +210,18 @@ listener pada `rooms/<room>`.
 3. Isi `WebRtcConfig.TURN_ENDPOINT_URL` (URL `*.workers.dev`) dan `TURN_APP_KEY` (= APP_KEY) di `WebRtcIntercomManager.kt`.
 Kredensial berlaku 24 jam dan diambil tiap interkom dinyalakan (cache 6 jam). Log: `adb logcat -s MyTuring-WebRtc`.
 Biaya TURN: $0,05/GB keluar, 1.000 GB pertama gratis (cek halaman harga Cloudflare terbaru).
+
+## 13. Dengar bareng (musik serempak, online & offline)
+
+Tab **Interkom > Musik > Dengar bareng**. Semua rider yang tersambung lewat Interkom (P2P offline atau Internet/WebRTC)
+memutar lagu yang sama serempak. Audio tidak lewat mikrofon:
+
+- File lagu dikirim apa adanya (tanpa encode ulang) ke rider yang belum punya: Nearby (offline) atau DataChannel WebRTC
+  (online). Lagu berikutnya di antrean dikirim lebih dulu (prefetch, laju dibatasi agar suara interkom aman).
+- Perintah (lagu, putar/jeda, geser) bertanda waktu; jam antar-HP disamakan dengan ping/pong (`MusicShare`), semua HP
+  mulai pada waktu yang sama (`sekarang + lead` ±220-700 ms). Drift > 250 ms dikoreksi otomatis.
+- Lagu dicocokkan lewat ukuran + nama file; bila rider sudah punya file yang sama, tidak ada yang dikirim.
+- File hasil terima disimpan di cache dan dihapus (juga dari antrean) saat Interkom berhenti.
+- Semua rider harus mengaktifkan saklar "Dengar bareng". Pemilik sesi (yang terakhir memilih lagu) menentukan lagu berikutnya.
+- Tes manual: 2-3 HP, Interkom ON (P2P lalu Internet), aktifkan saklar di semua HP, pilih lagu di satu HP, cek serempak,
+  jeda/geser dari HP lain, lalu pilih lagu baru yang belum ada di HP lain (cek progress terkirim).

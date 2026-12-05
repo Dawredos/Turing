@@ -457,4 +457,36 @@
     <string name="exit_stop_all">Hentikan semua &amp; keluar</string>
     <string name="exit_cancel">Batal</string>
     <string name="exit_stopping">Menghentikan semua layanan…</string>
+    <!-- Tab Interkom/Musik + Playlist -->
+    <string name="tab_intercom">Interkom</string>
+    <string name="tab_music">Musik</string>
+    <string name="playlist_title">Playlist</string>
+    <string name="playlist_new">Baru</string>
+    <string name="playlist_play">Putar playlist</string>
+    <string name="playlist_add">Tambah lagu</string>
+    <string name="playlist_remove">Hapus dari playlist</string>
+    <string name="playlist_empty">Playlist ini masih kosong. Ketuk \"Tambah lagu\" untuk memilih file lagu dari HP.</string>
+    <string name="playlist_count_fmt">%1$d lagu di playlist %2$s</string>
+    <string name="playlist_name_hint">Nama playlist (mis. Santai, Subuh)</string>
+    <string name="playlist_create_title">Playlist baru</string>
+    <string name="playlist_create_confirm">Buat</string>
+    <string name="playlist_create_failed">Nama kosong atau sudah dipakai</string>
+    <string name="playlist_delete_title">Hapus playlist %1$s?</string>
+    <string name="playlist_delete_msg">Hanya daftarnya yang dihapus. File lagu di HP tidak ikut terhapus.</string>
+    <string name="playlist_delete_confirm">Hapus</string>
+    <string name="playlist_hint_long_press">Tahan nama playlist untuk menghapusnya.</string>
+    <!-- Dengar bareng -->
+    <string name="share_title">Dengar bareng</string>
+    <string name="share_hint">Semua rider di Interkom memutar lagu yang sama serempak. File lagu dikirim langsung antar-HP (tanpa server) dan suara tetap murni dari file aslinya.</string>
+    <string name="share_need_intercom">Nyalakan Interkom (P2P atau Internet) agar tersambung dengan rider lain.</string>
+    <string name="share_alone">Belum ada rider lain yang tersambung.</string>
+    <string name="share_connected_fmt">Tersambung dengan %1$d rider</string>
+    <string name="share_track_fmt">Lagu: %1$s</string>
+    <string name="share_owner_fmt">Dipilih oleh %1$s</string>
+    <string name="share_owner_me">Dipilih oleh Anda</string>
+    <string name="share_sending_fmt">Mengirim ke %1$s: %2$d%%</string>
+    <string name="share_receiving_fmt">Menerima lagu: %1$d%%</string>
+    <string name="share_note_unreadable">Lagu ini tidak bisa dibagikan, diputar di HP ini saja.</string>
+    <string name="share_note_too_big">File terlalu besar (lebih dari 80 MB) untuk dibagikan, diputar di HP ini saja.</string>
+    <string name="share_note_corrupt">Transfer lagu gagal; akan diminta ulang saat dibutuhkan.</string>
 </resources>

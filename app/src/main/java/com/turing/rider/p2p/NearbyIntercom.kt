@@ -66,6 +66,8 @@ class NearbyIntercom(
         fun onLocationReceived(peerId: String, fix: RadarFix)
         fun onError(message: String)
         fun onChatReceived(peerId: String, json: ByteArray) {}
+        /** Paket "Dengar bareng" (perintah + potongan file lagu). Dipanggil dari thread IO. */
+        fun onMusicPacket(peerId: String, packet: ByteArray) {}
     }
 
     private class Inbound(val endpointId: String, val bytes: ByteArray)
@@ -83,6 +85,11 @@ class NearbyIntercom(
     // Payload audio keluar yang belum selesai (payloadId -> waktu kirim), untuk mencegah antrean kirim menumpuk
     private val inflight = ConcurrentHashMap<Long, Long>()
     @Volatile private var transferUpdatesSeen = false
+
+    // Paket musik keluar yang belum selesai (payloadId -> endpoint, ukuran, waktu kirim), untuk pengaturan laju kirim file
+    private class MusicOut(val endpointId: String, val size: Int, val at: Long)
+    private val musicInflight = ConcurrentHashMap<Long, MusicOut>()
+    @Volatile private var musicUpdatesSeen = false
 
     // riderId permanen + callsign, agar rider dikenali lintas sesi (Teman & Chat)
     private val localId = RiderProfile.riderId.ifBlank { UUID.randomUUID().toString().take(10) }
@@ -128,6 +135,44 @@ class NearbyIntercom(
         connectedIds = emptyList()
         peerSnapshot = emptyList()
         callback.onPeersChanged(emptyList())
+    }
+
+    /** Id endpoint yang sedang terhubung. */
+    fun peerIds(): List<String> = connectedIds
+
+    /**
+     * Kirim satu paket "Dengar bareng" ke satu rider (maks ±32 KB). Byte pertama di kabel = [TYPE_MUSIC].
+     * @return false jika rider tidak terhubung.
+     */
+    fun sendMusic(endpointId: String, packet: ByteArray): Boolean {
+        if (endpointId !in connectedIds) return false
+        val buf = ByteArray(packet.size + 1)
+        buf[0] = TYPE_MUSIC
+        System.arraycopy(packet, 0, buf, 1, packet.size)
+        val payload = Payload.fromBytes(buf)
+        musicInflight[payload.id] = MusicOut(endpointId, buf.size, SystemClock.elapsedRealtime())
+        client.sendPayload(endpointId, payload)
+        return true
+    }
+
+    /**
+     * Jumlah byte musik yang belum selesai terkirim ke [endpointId]. Bernilai 0 sampai ada konfirmasi transfer
+     * pertama (perangkat yang tidak melaporkan status tidak pernah diblokir); entri yang macet >2 dtk dibuang.
+     */
+    fun musicBacklog(endpointId: String): Long {
+        if (!musicUpdatesSeen) return 0L
+        val now = SystemClock.elapsedRealtime()
+        var total = 0L
+        val it = musicInflight.entries.iterator()
+        while (it.hasNext()) {
+            val e = it.next()
+            if (now - e.value.at > MUSIC_STALE_MS) {
+                it.remove()
+            } else if (e.value.endpointId == endpointId) {
+                total += e.value.size
+            }
+        }
+        return total
     }
 
     /** Kirim satu frame PCM ke semua rider terhubung. Dipanggil dari thread audio. */
@@ -205,6 +250,7 @@ class NearbyIntercom(
     private fun handleControl(endpointId: String, bytes: ByteArray) {
         when (bytes[0]) {
             TYPE_CHAT -> callback.onChatReceived(endpointId, bytes.copyOfRange(1, bytes.size))
+            TYPE_MUSIC -> if (bytes.size > 1) callback.onMusicPacket(endpointId, bytes.copyOfRange(1, bytes.size))
             TYPE_LOCATION, TYPE_LOCATION_SOS -> if (bytes.size >= LOCATION_FIXED_SIZE) {
                 val bb = ByteBuffer.wrap(bytes, 1, bytes.size - 1)
                 val lat = bb.double
@@ -356,6 +402,7 @@ class NearbyIntercom(
 
         override fun onDisconnected(endpointId: String) {
             pending -= endpointId
+            musicInflight.entries.removeIf { it.value.endpointId == endpointId }
             if (connected.remove(endpointId) != null) publishPeers()
             // Sisa audio/payload dibuang hanya bila tidak ada rider lain: kalau masih ada, membersihkan antrean
             // akan memotong suara rider yang tetap terhubung.
@@ -375,6 +422,11 @@ class NearbyIntercom(
         }
 
         override fun onPayloadTransferUpdate(endpointId: String, update: PayloadTransferUpdate) {
+            if (update.status != PayloadTransferUpdate.Status.IN_PROGRESS &&
+                musicInflight.remove(update.payloadId) != null
+            ) {
+                musicUpdatesSeen = true
+            }
             if (update.status != PayloadTransferUpdate.Status.IN_PROGRESS &&
                 inflight.remove(update.payloadId) != null
             ) {
@@ -422,6 +474,8 @@ class NearbyIntercom(
         const val TYPE_AUDIO: Byte = 1
         const val TYPE_LOCATION: Byte = 2
         const val TYPE_CHAT: Byte = 4
+        const val TYPE_MUSIC: Byte = 5 // paket "Dengar bareng": perintah putar + potongan file lagu
+        const val MUSIC_STALE_MS = 2_000L
         const val TYPE_LOCATION_SOS: Byte = 3 // layout sama dengan TYPE_LOCATION
         const val LOCATION_FIXED_SIZE = 1 + 8 + 8 + 4 + 4 + 4 + 1 // jenis + lat + lon + arah + kecepatan + warna + panjang nama
         const val MAX_NAME_BYTES = 48

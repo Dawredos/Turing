@@ -18,6 +18,7 @@ import com.turing.rider.MainActivity
 import com.turing.rider.R
 import com.turing.rider.audio.AudioEngine
 import com.turing.rider.audio.EffectStatus
+import com.turing.rider.music.MusicShare
 import com.turing.rider.p2p.NearbyIntercom
 import com.turing.rider.p2p.Peer
 import com.turing.rider.radar.RadarConfig
@@ -64,12 +65,30 @@ class IntercomService : Service() {
     private var foregroundStarted = false
     private var stopping = false
 
+    /** Jalur "Dengar bareng" lewat Nearby (mode P2P offline). */
+    private val nearbyLink = object : MusicShare.MusicLink {
+        override fun peerIds(): List<String> = nearby.peerIds()
+        override fun nameOf(peerId: String): String =
+            IntercomStateHolder.state.value.peers.firstOrNull { it.id == peerId }?.name ?: "Rider"
+        override fun send(peerId: String, packet: ByteArray): Boolean = nearby.sendMusic(peerId, packet)
+        override fun backlogBytes(peerId: String): Long = nearby.musicBacklog(peerId)
+    }
+
+    /** Jalur "Dengar bareng" lewat saluran data WebRTC (mode Internet). Mengikuti manager yang sedang aktif. */
+    private val webrtcLink = object : MusicShare.MusicLink {
+        override fun peerIds(): List<String> = webrtc?.musicPeerIds() ?: emptyList()
+        override fun nameOf(peerId: String): String = webrtc?.musicNameOf(peerId) ?: "Rider"
+        override fun send(peerId: String, packet: ByteArray): Boolean = webrtc?.sendMusic(peerId, packet) ?: false
+        override fun backlogBytes(peerId: String): Long = webrtc?.musicBacklog(peerId) ?: 0L
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
         ChatNotifier.ensureChannel(this)
+        MusicShare.init(this)
 
         engine = AudioEngine(this, object : AudioEngine.Listener {
             override fun onCapturedFrame(pcm: ByteArray) {
@@ -97,7 +116,10 @@ class IntercomService : Service() {
                 peers.forEach { if (it.riderId.isNotBlank()) FriendRepository.onPaired(it.riderId, it.name) }
                 known = now
                 IntercomStateHolder.update { copy(peers = peers) }
+                MusicShare.onPeersChanged()
             }
+
+            override fun onMusicPacket(peerId: String, packet: ByteArray) = MusicShare.onPacket(peerId, packet)
 
             override fun onChatReceived(peerId: String, json: ByteArray) = ChatRepository.onNearbyPacket(json)
 
@@ -130,6 +152,7 @@ class IntercomService : Service() {
         // Jaring pengaman jika sistem menghancurkan service tanpa lewat shutdown().
         RadarHub.setSender(null)
         ChatRepository.nearbySend = null
+        MusicShare.detach()
         if (!stopping) {
             webrtc?.stop()
             webrtc = null
@@ -171,6 +194,7 @@ class IntercomService : Service() {
             when (IntercomStateHolder.state.value.transport) {
                 IntercomTransport.P2P -> {
                     nearby.start()
+                    MusicShare.attach(nearbyLink)
                     // Radar Rombongan (Mode Offline) memakai koneksi P2P yang sama untuk berbagi posisi
                     RadarHub.setSender { fix -> nearby.broadcastLocation(fix) }
                     ChatRepository.nearbySend = { rid, bytes -> nearby.sendChat(rid, bytes) }
@@ -180,6 +204,7 @@ class IntercomService : Service() {
                         shutdown()
                         return@launch
                     }
+                    MusicShare.attach(webrtcLink)
                 }
             }
             IntercomStateHolder.update { copy(status = IntercomStatus.ACTIVE) }
@@ -192,6 +217,7 @@ class IntercomService : Service() {
         IntercomStateHolder.update { copy(status = IntercomStatus.STOPPING) }
         RadarHub.setSender(null)
         ChatRepository.nearbySend = null
+        MusicShare.detach() // hentikan sesi bareng, hapus file sementara
         webrtc?.stop()
         webrtc = null
         nearby.stop() // putuskan semua koneksi P2P & hentikan radio
@@ -232,7 +258,12 @@ class IntercomService : Service() {
                 override fun onPeersChanged(peers: List<Peer>) {
                     peers.forEach { if (it.riderId.isNotBlank()) FriendRepository.onPaired(it.riderId, it.name) }
                     IntercomStateHolder.update { copy(peers = peers) }
+                    MusicShare.onPeersChanged()
                 }
+
+                override fun onMusicPacket(peerId: String, data: ByteArray) = MusicShare.onPacket(peerId, data)
+
+                override fun onMusicChannelChanged() = MusicShare.onPeersChanged()
 
                 override fun onNetStatus(status: NetStatus) {
                     IntercomStateHolder.update { copy(netStatus = status) }

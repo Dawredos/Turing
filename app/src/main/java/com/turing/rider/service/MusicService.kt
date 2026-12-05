@@ -14,13 +14,16 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.turing.rider.MainActivity
 import com.turing.rider.R
+import com.turing.rider.music.MusicShare
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -51,6 +54,9 @@ class MusicService : Service() {
     private var foregroundStarted = false
     private var focusRequest: AudioFocusRequest? = null
     private var resumeOnFocus = false
+
+    private var standbyMode = false
+    private var pendingStart: Job? = null
 
     private var duckFactor = 1f
     private var duckTarget = 1f
@@ -113,6 +119,9 @@ class MusicService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Mode "Dengar bareng": kontrol dari UI/notifikasi diteruskan ke MusicShare supaya semua rider ikut serempak.
+        // Perintah bertanda EXTRA_LOCAL (hasil keputusan MusicShare sendiri) langsung dijalankan di sini.
+        val shared = MusicShare.sharing && intent?.getBooleanExtra(EXTRA_LOCAL, false) != true
         when (intent?.action) {
             ACTION_PLAY_INDEX -> {
                 if (!ensureForeground()) {
@@ -120,12 +129,58 @@ class MusicService : Service() {
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                playIndex(intent?.getIntExtra(EXTRA_INDEX, 0) ?: 0)
+                val index = intent?.getIntExtra(EXTRA_INDEX, 0) ?: 0
+                if (shared) MusicShare.request(MusicShare.Cmd.Play(index)) else playIndex(index)
             }
-            ACTION_TOGGLE -> if (player != null) togglePlay() else stopSelfIfIdle()
-            ACTION_NEXT -> if (player != null) skip(+1) else stopSelfIfIdle()
-            ACTION_PREV -> if (player != null) skip(-1) else stopSelfIfIdle()
-            ACTION_SEEK -> if (player != null) seek(intent?.getIntExtra(EXTRA_POSITION, 0) ?: 0) else stopSelfIfIdle()
+            ACTION_PLAY_SCHEDULED -> {
+                if (!ensureForeground()) {
+                    MusicStateHolder.setError(getString(R.string.music_error_play))
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                playIndex(
+                    intent?.getIntExtra(EXTRA_INDEX, 0) ?: 0,
+                    intent?.getIntExtra(EXTRA_POSITION, 0) ?: 0,
+                    intent?.getLongExtra(EXTRA_TARGET, 0L) ?: 0L
+                )
+            }
+            ACTION_ALIGN -> if (player != null) {
+                align(
+                    intent?.getLongExtra(EXTRA_TARGET, 0L) ?: 0L,
+                    intent?.getIntExtra(EXTRA_POSITION, 0) ?: 0,
+                    intent?.getBooleanExtra(EXTRA_PLAYING, true) ?: true
+                )
+            } else stopSelfIfIdle()
+            ACTION_STANDBY -> {
+                if (ensureForeground()) standbyMode = true else stopSelf()
+            }
+            ACTION_UNSTANDBY -> {
+                standbyMode = false
+                if (player == null) stopAll()
+            }
+            ACTION_TOGGLE -> when {
+                shared -> MusicShare.request(MusicShare.Cmd.Toggle)
+                player != null -> togglePlay()
+                else -> stopSelfIfIdle()
+            }
+            ACTION_NEXT -> when {
+                shared -> MusicShare.request(MusicShare.Cmd.Next)
+                player != null -> skip(+1)
+                else -> stopSelfIfIdle()
+            }
+            ACTION_PREV -> when {
+                shared -> MusicShare.request(MusicShare.Cmd.Prev)
+                player != null -> skip(-1)
+                else -> stopSelfIfIdle()
+            }
+            ACTION_SEEK -> {
+                val pos = intent?.getIntExtra(EXTRA_POSITION, 0) ?: 0
+                when {
+                    shared -> MusicShare.request(MusicShare.Cmd.Seek(pos))
+                    player != null -> seek(pos)
+                    else -> stopSelfIfIdle()
+                }
+            }
             ACTION_STOP -> stopAll()
             else -> stopSelfIfIdle()
         }
@@ -142,15 +197,16 @@ class MusicService : Service() {
 
     // ---------------------------------------------------------------- pemutaran
 
-    private fun playIndex(index: Int) {
+    private fun playIndex(index: Int, startPos: Int = 0, targetElapsed: Long = 0L) {
         val queue = MusicStateHolder.state.value.queue
         if (index !in queue.indices) {
             stopAll()
             return
         }
+        pendingStart?.cancel()
         releasePlayer()
         MusicStateHolder.update {
-            copy(index = index, active = true, playing = false, positionMs = 0, durationMs = 0, error = null)
+            copy(index = index, active = true, playing = false, positionMs = startPos, durationMs = 0, error = null)
         }
 
         val mp = MediaPlayer()
@@ -159,11 +215,14 @@ class MusicService : Service() {
             mp.setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
             mp.setDataSource(applicationContext, Uri.parse(queue[index].uri))
             mp.setVolume(duckFactor, duckFactor)
-            mp.isLooping = MusicStateHolder.state.value.playbackMode == PlaybackMode.REPEAT_ONE // gapless
+            // gapless; dimatikan saat "Dengar bareng" karena akhir lagu diputuskan bersama oleh MusicShare
+            mp.isLooping = MusicStateHolder.state.value.playbackMode == PlaybackMode.REPEAT_ONE && !MusicShare.sharing
             mp.setOnPreparedListener { p ->
                 prepared = true
                 MusicStateHolder.update { copy(durationMs = p.duration) }
-                if (requestFocus()) {
+                if (targetElapsed > 0L) {
+                    beginAt(p, startPos, targetElapsed)
+                } else if (requestFocus()) {
                     p.start()
                     setPlaying(true)
                 } else {
@@ -190,12 +249,17 @@ class MusicService : Service() {
     private fun applyLooping() {
         val p = player ?: return
         try {
-            p.isLooping = MusicStateHolder.state.value.playbackMode == PlaybackMode.REPEAT_ONE
+            p.isLooping = MusicStateHolder.state.value.playbackMode == PlaybackMode.REPEAT_ONE && !MusicShare.sharing
         } catch (_: IllegalStateException) { }
     }
 
     /** Dipanggil saat lagu selesai (tidak terpanggil bila isLooping aktif). */
     private fun onTrackCompleted() {
+        if (MusicShare.sharing) {
+            setPlaying(false)
+            MusicShare.onTrackCompleted() // pemilik sesi memilih lagu berikutnya, semua rider ikut
+            return
+        }
         when (MusicStateHolder.state.value.playbackMode) {
             PlaybackMode.REPEAT_ONE -> restartCurrent()
             PlaybackMode.AUTO_NEXT -> skip(+1)
@@ -292,6 +356,7 @@ class MusicService : Service() {
     }
 
     private fun releasePlayer() {
+        pendingStart?.cancel()
         player?.let {
             try { it.stop() } catch (_: Exception) { }
             try { it.release() } catch (_: Exception) { }
@@ -307,6 +372,80 @@ class MusicService : Service() {
 
     private fun stopSelfIfIdle() {
         if (!foregroundStarted) stopSelf()
+    }
+
+    // ---------------------------------------------------------------- start serempak (Dengar bareng)
+
+    /**
+     * Mulai memutar di [startPos] tepat pada waktu [target] (jam SystemClock.elapsedRealtime HP ini).
+     * Player sudah prepared; bila target sudah lewat, posisi dimajukan sebesar keterlambatan agar tetap sejajar.
+     * [START_LATENCY_MS] mengompensasi jeda start() sampai suara keluar.
+     */
+    private fun beginAt(p: MediaPlayer, startPos: Int, target: Long) {
+        pendingStart?.cancel()
+        val late = SystemClock.elapsedRealtime() - (target - START_LATENCY_MS)
+        val pos = if (late > 0) startPos + late.toInt() else startPos
+        fun go() {
+            try {
+                if (requestFocus()) {
+                    p.start()
+                    setPlaying(true)
+                } else {
+                    setPlaying(false)
+                    MusicStateHolder.setError(getString(R.string.music_error_focus))
+                }
+            } catch (_: IllegalStateException) {
+                onPlayerError()
+            }
+        }
+
+        fun begin() {
+            val wait = target - START_LATENCY_MS - SystemClock.elapsedRealtime()
+            if (wait > 0) {
+                pendingStart = scope.launch {
+                    delay(wait)
+                    go()
+                }
+            } else {
+                go()
+            }
+        }
+
+        try {
+            if (pos > 0) {
+                p.setOnSeekCompleteListener { mp ->
+                    mp.setOnSeekCompleteListener(null)
+                    begin()
+                }
+                p.seekTo(pos.toLong(), MediaPlayer.SEEK_CLOSEST)
+            } else {
+                begin()
+            }
+        } catch (_: IllegalStateException) {
+            onPlayerError()
+        }
+    }
+
+    /** Jeda / lanjut / geser serempak pada waktu [target]. */
+    private fun align(target: Long, posMs: Int, playing: Boolean) {
+        val p = player ?: return
+        if (!prepared) return
+        pendingStart?.cancel()
+        if (playing) {
+            try { if (p.isPlaying) p.pause() } catch (_: IllegalStateException) { }
+            beginAt(p, posMs, target)
+        } else {
+            val wait = target - SystemClock.elapsedRealtime()
+            pendingStart = scope.launch {
+                if (wait > 0) delay(wait)
+                try {
+                    if (p.isPlaying) p.pause()
+                    p.seekTo(posMs.toLong(), MediaPlayer.SEEK_CLOSEST)
+                } catch (_: IllegalStateException) { }
+                MusicStateHolder.update { copy(positionMs = posMs) }
+                setPlaying(false)
+            }
+        }
     }
 
     // ---------------------------------------------------------------- ducking & posisi
@@ -333,6 +472,7 @@ class MusicService : Service() {
             if (p.isPlaying) {
                 val pos = p.currentPosition
                 MusicStateHolder.update { copy(positionMs = pos) }
+                if (MusicShare.sharing) MusicShare.onPosition(pos)
             }
         } catch (_: IllegalStateException) { }
     }
@@ -429,6 +569,14 @@ class MusicService : Service() {
         private const val ACTION_PREV = "com.turing.rider.action.MUSIC_PREV"
         private const val ACTION_SEEK = "com.turing.rider.action.MUSIC_SEEK"
         private const val ACTION_STOP = "com.turing.rider.action.MUSIC_STOP"
+        private const val ACTION_PLAY_SCHEDULED = "com.turing.rider.action.MUSIC_PLAY_SCHEDULED"
+        private const val ACTION_ALIGN = "com.turing.rider.action.MUSIC_ALIGN"
+        private const val ACTION_STANDBY = "com.turing.rider.action.MUSIC_STANDBY"
+        private const val ACTION_UNSTANDBY = "com.turing.rider.action.MUSIC_UNSTANDBY"
+        private const val EXTRA_LOCAL = "local"
+        private const val EXTRA_TARGET = "target"
+        private const val EXTRA_PLAYING = "playing"
+        private const val START_LATENCY_MS = 60L
         private const val EXTRA_INDEX = "index"
         private const val EXTRA_POSITION = "position"
 
@@ -448,6 +596,56 @@ class MusicService : Service() {
                 context,
                 Intent(context, MusicService::class.java).setAction(ACTION_PLAY_INDEX).putExtra(EXTRA_INDEX, index)
             )
+        }
+
+        /** Putar lagu ke-[index] mulai [positionMs] tepat pada [targetElapsed] (jam elapsedRealtime). Hanya dari MusicShare. */
+        fun playScheduled(context: Context, index: Int, targetElapsed: Long, positionMs: Int): Boolean = try {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, MusicService::class.java).setAction(ACTION_PLAY_SCHEDULED)
+                    .putExtra(EXTRA_INDEX, index).putExtra(EXTRA_TARGET, targetElapsed)
+                    .putExtra(EXTRA_POSITION, positionMs).putExtra(EXTRA_LOCAL, true)
+            )
+            true
+        } catch (_: Exception) {
+            false // mis. aplikasi di latar dan service belum hidup
+        }
+
+        /** Putar di HP ini saja (lagu tidak bisa dibagikan), melewati mode bareng. */
+        fun playLocal(context: Context, index: Int) {
+            try {
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, MusicService::class.java).setAction(ACTION_PLAY_INDEX)
+                        .putExtra(EXTRA_INDEX, index).putExtra(EXTRA_LOCAL, true)
+                )
+            } catch (_: Exception) { }
+        }
+
+        fun align(context: Context, targetElapsed: Long, positionMs: Int, playing: Boolean) {
+            try {
+                context.startService(
+                    Intent(context, MusicService::class.java).setAction(ACTION_ALIGN)
+                        .putExtra(EXTRA_TARGET, targetElapsed).putExtra(EXTRA_POSITION, positionMs)
+                        .putExtra(EXTRA_PLAYING, playing).putExtra(EXTRA_LOCAL, true)
+                )
+            } catch (_: Exception) { }
+        }
+
+        /** Tahan service tetap hidup (foreground) agar bisa menerima perintah putar saat aplikasi di latar. */
+        fun standby(context: Context): Boolean = try {
+            ContextCompat.startForegroundService(
+                context, Intent(context, MusicService::class.java).setAction(ACTION_STANDBY)
+            )
+            true
+        } catch (_: Exception) {
+            false
+        }
+
+        fun releaseStandby(context: Context) {
+            try {
+                context.startService(Intent(context, MusicService::class.java).setAction(ACTION_UNSTANDBY))
+            } catch (_: Exception) { }
         }
 
         fun toggle(context: Context) = send(context, ACTION_TOGGLE)

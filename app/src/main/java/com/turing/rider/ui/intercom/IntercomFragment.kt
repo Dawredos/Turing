@@ -1,5 +1,14 @@
 package com.turing.rider.ui.intercom
 
+import android.text.InputType
+import android.widget.EditText
+import android.widget.FrameLayout
+import androidx.recyclerview.widget.LinearLayoutManager
+import com.google.android.material.chip.Chip
+import com.google.android.material.tabs.TabLayout
+import com.turing.rider.music.MusicShare
+import com.turing.rider.service.MusicPlaylists
+import com.turing.rider.service.Playlist
 import android.content.Intent
 import com.turing.rider.ui.common.BackgroundSetupDialog
 import android.net.Uri
@@ -68,6 +77,31 @@ class IntercomFragment : Fragment() {
             if (added > 0 && !before.active) MusicService.playIndex(requireContext(), before.queue.size)
             Snackbar.make(binding.root, getString(R.string.music_added, added), Snackbar.LENGTH_SHORT).show()
         }
+
+    /** Tambah lagu ke playlist yang sedang dipilih (tidak mengubah antrean yang sedang diputar). */
+    private val playlistPicker =
+        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            val id = selectedPlaylistId
+            if (uris.isNullOrEmpty() || id == null || _binding == null) return@registerForActivityResult
+            val tracks = uris.map { uri ->
+                try {
+                    requireContext().contentResolver.takePersistableUriPermission(
+                        uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                } catch (_: SecurityException) { /* izin sementara masih berlaku */ }
+                Track(uri.toString(), displayName(uri))
+            }
+            val added = MusicPlaylists.addTracks(id, tracks)
+            Snackbar.make(binding.root, getString(R.string.music_added, added), Snackbar.LENGTH_SHORT).show()
+        }
+
+    /** Playlist yang sedang ditampilkan di tab Musik, dan tab yang terakhir dibuka (bertahan saat tab bawah berpindah). */
+    private var selectedPlaylistId: String? = null
+    private var currentPanel = 0
+    private val trackAdapter = PlaylistTrackAdapter(
+        onPlay = { i -> playPlaylistFrom(i) },
+        onRemove = { uri -> selectedPlaylistId?.let { MusicPlaylists.removeTrack(it, uri) } }
+    )
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -148,11 +182,14 @@ class IntercomFragment : Fragment() {
         }
 
         setupMusic()
+        setupTabsAndPlaylists()
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { IntercomStateHolder.state.collect { render(it) } }
                 launch { MusicStateHolder.state.collect { renderMusic(it) } }
+                launch { MusicPlaylists.lists.collect { renderPlaylists() } }
+                launch { MusicShare.status.collect { renderShare(it) } }
                 launch {
                     RiderProfile.room.collect {
                         binding.btnIntercomRoom.text = getString(R.string.radar_room_button, RiderProfile.formatRoom(it))
@@ -170,6 +207,149 @@ class IntercomFragment : Fragment() {
         }
         binding.tvBoostWarn.visibility =
             if (percent > BoostScale.WARN_ABOVE_PERCENT) View.VISIBLE else View.GONE
+    }
+
+    // ---------------------------------------------------------------- tab Interkom / Musik + playlist
+
+    private fun setupTabsAndPlaylists() {
+        MusicPlaylists.init(requireContext())
+        MusicShare.init(requireContext())
+        binding.switchShare.isChecked = MusicShare.isEnabled()
+        binding.switchShare.setOnCheckedChangeListener { _, on ->
+            if (!syncing) MusicShare.setEnabled(requireContext(), on)
+        }
+        val tabs = binding.tabsMode
+        tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: TabLayout.Tab) = showPanel(tab.position)
+            override fun onTabUnselected(tab: TabLayout.Tab) = Unit
+            override fun onTabReselected(tab: TabLayout.Tab) = Unit
+        })
+        tabs.getTabAt(currentPanel)?.select()
+        showPanel(currentPanel)
+
+        binding.rvPlaylistTracks.layoutManager = LinearLayoutManager(requireContext())
+        binding.rvPlaylistTracks.adapter = trackAdapter
+        binding.btnPlaylistNew.setOnClickListener { askNewPlaylist() }
+        binding.btnPlaylistAdd.setOnClickListener {
+            if (selectedPlaylistId != null) playlistPicker.launch(arrayOf("audio/*"))
+        }
+        binding.btnPlaylistPlay.setOnClickListener { playPlaylistFrom(0) }
+    }
+
+    private fun renderShare(s: MusicShare.Status) {
+        val b = _binding ?: return
+        syncing = true
+        b.switchShare.isChecked = s.enabled
+        syncing = false
+        val lines = ArrayList<String>()
+        when {
+            !s.enabled -> Unit
+            !s.linked -> lines += getString(R.string.share_need_intercom)
+            s.peerCount == 0 -> lines += getString(R.string.share_alone)
+            else -> lines += getString(R.string.share_connected_fmt, s.peerCount)
+        }
+        if (s.enabled && s.linked) {
+            s.title?.let { t ->
+                lines += getString(R.string.share_track_fmt, t)
+                lines += if (s.isOwner || s.ownerName == null) getString(R.string.share_owner_me)
+                else getString(R.string.share_owner_fmt, s.ownerName)
+            }
+            s.sending.forEach { (name, pct) -> lines += getString(R.string.share_sending_fmt, name, pct) }
+            s.receivingPercent?.let { lines += getString(R.string.share_receiving_fmt, it) }
+            when (s.note) {
+                "unreadable" -> lines += getString(R.string.share_note_unreadable)
+                "too_big" -> lines += getString(R.string.share_note_too_big)
+                "corrupt" -> lines += getString(R.string.share_note_corrupt)
+            }
+        }
+        b.tvShareStatus.text = lines.joinToString("\n")
+        b.tvShareStatus.isVisible = lines.isNotEmpty()
+    }
+
+    private fun showPanel(position: Int) {
+        currentPanel = position
+        binding.panelIntercom.isVisible = position == 0
+        binding.panelMusic.isVisible = position == 1
+    }
+
+    private fun renderPlaylists() {
+        val b = _binding ?: return
+        val lists = MusicPlaylists.lists.value
+        if (lists.none { it.id == selectedPlaylistId }) selectedPlaylistId = lists.firstOrNull()?.id
+
+        b.chipPlaylists.removeAllViews()
+        lists.forEach { p ->
+            val chip = layoutInflater.inflate(R.layout.item_playlist_chip, b.chipPlaylists, false) as Chip
+            chip.text = p.name
+            chip.isChecked = p.id == selectedPlaylistId
+            chip.setOnClickListener {
+                selectedPlaylistId = p.id
+                renderPlaylists()
+            }
+            chip.setOnLongClickListener {
+                askDeletePlaylist(p)
+                true
+            }
+            b.chipPlaylists.addView(chip)
+        }
+
+        val current = MusicPlaylists.get(selectedPlaylistId)
+        val tracks = current?.tracks.orEmpty()
+        b.tvPlaylistInfo.text = if (current == null) {
+            getString(R.string.playlist_hint_long_press)
+        } else {
+            getString(R.string.playlist_count_fmt, tracks.size, current.name) + "\n" +
+                getString(R.string.playlist_hint_long_press)
+        }
+        b.tvPlaylistEmpty.isVisible = current != null && tracks.isEmpty()
+        b.btnPlaylistPlay.isEnabled = tracks.isNotEmpty()
+        b.btnPlaylistAdd.isEnabled = current != null
+        trackAdapter.submit(tracks)
+    }
+
+    /** Jadikan isi playlist sebagai antrean pemutar (bila belum sama), lalu putar lagu ke-[index]. */
+    private fun playPlaylistFrom(index: Int) {
+        val tracks = MusicPlaylists.get(selectedPlaylistId)?.tracks.orEmpty()
+        if (index !in tracks.indices) return
+        val queue = MusicStateHolder.state.value.queue
+        if (queue.map { it.uri } != tracks.map { it.uri }) MusicStateHolder.setQueue(tracks)
+        MusicService.playIndex(requireContext(), index)
+    }
+
+    private fun askNewPlaylist() {
+        val input = EditText(requireContext()).apply {
+            hint = getString(R.string.playlist_name_hint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            maxLines = 1
+        }
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val holder = FrameLayout(requireContext()).apply {
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input)
+        }
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.playlist_create_title)
+            .setView(holder)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.playlist_create_confirm) { _, _ ->
+                val id = MusicPlaylists.create(input.text?.toString().orEmpty())
+                if (id == null) {
+                    Snackbar.make(binding.root, R.string.playlist_create_failed, Snackbar.LENGTH_SHORT).show()
+                } else {
+                    selectedPlaylistId = id
+                    renderPlaylists()
+                }
+            }
+            .show()
+    }
+
+    private fun askDeletePlaylist(p: Playlist) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(getString(R.string.playlist_delete_title, p.name))
+            .setMessage(R.string.playlist_delete_msg)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.playlist_delete_confirm) { _, _ -> MusicPlaylists.delete(p.id) }
+            .show()
     }
 
     // ---------------------------------------------------------------- pemutar musik
