@@ -49,4 +49,45 @@ object NominatimClient {
             conn.disconnect()
         }
     }
+
+    private val reverseCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** Hasil cache untuk [p] (dibulatkan 0,05° ~ 5 km) bila sudah pernah dicari; null bila belum / tidak ada. */
+    fun cachedName(p: GeoPoint): String? = reverseCache[cacheKey(p)]
+
+    private fun cacheKey(p: GeoPoint) = String.format(Locale.US, "%.2f,%.2f", Math.round(p.latitude * 20) / 20.0, Math.round(p.longitude * 20) / 20.0)
+
+    /**
+     * Nama daerah (kota/kabupaten) untuk titik [p], mis. "Tanggamus". Null bila tidak ada nama (laut, hutan, dll).
+     * Kebijakan Nominatim: maksimal 1 permintaan/detik; pemanggil wajib memberi jeda antar-permintaan.
+     * Memblokir: panggil dari Dispatchers.IO.
+     */
+    @Throws(IOException::class)
+    fun reverse(p: GeoPoint): String? {
+        reverseCache[cacheKey(p)]?.let { return it }
+        val url = URL(
+            String.format(
+                Locale.US, "%s/reverse?format=jsonv2&zoom=10&addressdetails=1&accept-language=id&lat=%.5f&lon=%.5f",
+                RoutingConfig.NOMINATIM_BASE_URL, p.latitude, p.longitude
+            )
+        )
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            connectTimeout = 8_000
+            readTimeout = 10_000
+            setRequestProperty("User-Agent", RoutingConfig.USER_AGENT)
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            if (conn.responseCode != 200) throw IOException("HTTP ${conn.responseCode}")
+            val o = org.json.JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+            val a = o.optJSONObject("address") ?: return null
+            val raw = listOf("city", "town", "county", "municipality", "state_district", "state")
+                .firstNotNullOfOrNull { k -> a.optString(k).takeIf { it.isNotBlank() } } ?: return null
+            val name = raw.removePrefix("Kabupaten ").removePrefix("Kab. ").removePrefix("Kota ").trim()
+            if (name.isNotEmpty()) reverseCache[cacheKey(p)] = name
+            return name.ifEmpty { null }
+        } finally {
+            conn.disconnect()
+        }
+    }
 }

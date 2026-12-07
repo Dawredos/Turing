@@ -360,7 +360,7 @@ class MapFragment : Fragment() {
         b.topBar.translationY = 0f
         b.aboveSheet.translationY = 0f // posisi ditentukan anchor XML, bukan translasi
         b.layoutControls.isVisible = true
-        listOf(b.fabSos, b.btnFocus, b.fabRecenter).forEach { v ->
+        listOf(b.fabWeather, b.fabSos, b.btnFocus, b.fabRecenter).forEach { v ->
             v.isVisible = true
             v.alpha = 1f
             v.translationX = 0f
@@ -624,6 +624,7 @@ class MapFragment : Fragment() {
     // ---------------------------------------------------------------- SOS
 
     private fun setupSos() {
+        binding.fabWeather.setOnClickListener { com.turing.rider.ui.weather.WeatherSheet.show(childFragmentManager) }
         binding.fabSos.setOnClickListener {
             if (viewModel.radar.value.sosActive) confirmCancelSos()
             else snack(R.string.sos_hold_hint, Snackbar.LENGTH_SHORT).show()

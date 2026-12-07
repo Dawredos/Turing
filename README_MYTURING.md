@@ -276,3 +276,12 @@ Saat navigasi aktif, tiap 5 menit aplikasi mengambil prakiraan `minutely_15` Ope
 di depan rider (sampai 45 menit perjalanan), menghitung perkiraan waktu tiba di tiap titik, lalu menampilkan banner
 "Hujan N menit lagi di depan". Bila rider memakai mode Internet (Radar atau Interkom), pesan yang sama dikirim otomatis ke rombongan
 lewat `alerts/<kodeRuang>` (Rules `alerts` wajib ditambahkan). Peringatan paling cepat sekali per 15 menit. Matikan di Pengaturan.
+
+# Tombol Cuaca di peta
+Tombol awan di samping SOS membuka lembar **Cuaca** (Open-Meteo, tanpa API key):
+1. Kartu sekarang: suhu, kondisi, terasa seperti, angin, indeks UV, peluang hujan; lalu prakiraan per jam (12 jam) dan 3 hari.
+2. Dengan rute aktif: ringkasan sebelum berangkat, mis. "Rute aman, hujan 40% di km 25" (titik tiap ~10 km, perkiraan tiba dihitung dari ETA rute).
+3. Baris cuaca di tujuan dan tiap titik rute, mis. "Tanggamus: hujan 16:00 · 27°".
+4. Titik rute diberi nama daerah (kota/kabupaten) lewat Nominatim reverse, bertahap 1 permintaan/detik + cache.
+5. Tanpa navigasi: cuaca untuk lokasi sendiri atau tempat yang dicari (tombol "Cari tempat").
+Kode: `weather/Weather.kt` (klien + teks), `weather/RouteWeather.kt` (analisis rute), `ui/weather/WeatherSheet.kt`.

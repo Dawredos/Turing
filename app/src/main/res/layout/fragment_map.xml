@@ -183,6 +183,17 @@
             android:gravity="end|center_vertical"
             android:orientation="horizontal">
 
+            <com.google.android.material.floatingactionbutton.FloatingActionButton
+                android:id="@+id/fabWeather"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="12dp"
+                android:contentDescription="@string/wx_title"
+                android:src="@drawable/ic_weather"
+                app:backgroundTint="@color/turing_surface"
+                app:fabSize="mini"
+                app:tint="@color/turing_dark" />
+
             <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
                 android:id="@+id/fabSos"
                 android:layout_width="wrap_content"
