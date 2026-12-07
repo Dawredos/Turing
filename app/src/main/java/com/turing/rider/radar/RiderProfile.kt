@@ -75,6 +75,24 @@ object RiderProfile {
         _audioMode.value = AudioQualityMode.fromKey(p.getString(KEY_AUDIO_MODE, null))
     }
 
+    /** Pulihkan identitas dari cadangan cloud (pindah HP). Aplikasi harus dimulai ulang sesudahnya. */
+    @Synchronized
+    fun restoreIdentity(id: String, rawName: String, colorArgb: Int, rawRoom: String) {
+        if (id.isBlank()) return
+        val e = prefs?.edit() ?: return
+        e.putString(KEY_RIDER_ID, id)
+        sanitizeName(rawName)?.let { e.putString(KEY_NAME, it) }
+        e.putInt(KEY_COLOR, colorArgb)
+        normalizeRoom(rawRoom)?.let { e.putString(KEY_ROOM, it) }
+        e.commit()
+    }
+
+    /** Identitas baru (riderId baru) tanpa menghapus data lokal; dipakai saat akun cloud berganti tanpa cadangan. */
+    @Synchronized
+    fun regenerateId() {
+        prefs?.edit()?.putString(KEY_RIDER_ID, UUID.randomUUID().toString().replace("-", "").take(10))?.commit()
+    }
+
     /** @return false jika [rawName] kosong setelah dibersihkan. */
     fun setProfile(rawName: String, colorArgb: Int): Boolean {
         val name = sanitizeName(rawName) ?: return false

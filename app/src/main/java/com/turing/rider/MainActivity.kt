@@ -89,6 +89,12 @@ class MainActivity : AppCompatActivity() {
         observeInvites()
         observeGroupAlerts()
         if (savedInstanceState == null) handleChatIntent(intent)
+        // Pertama kali dibuka: tawarkan masuk (Google/Email) atau lanjut sebagai tamu
+        if (savedInstanceState == null && !com.turing.rider.account.AccountManager.gateSeen()) {
+            binding.root.postDelayed({
+                if (!isFinishing && !isDestroyed) com.turing.rider.ui.account.AccountSheet.show(supportFragmentManager)
+            }, 700)
+        }
     }
 
     override fun onStart() {
@@ -109,6 +115,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        com.turing.rider.account.AccountManager.backupIfDue()
         AppVisibility.stopped()
         super.onStop()
     }

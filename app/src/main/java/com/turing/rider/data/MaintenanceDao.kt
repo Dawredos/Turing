@@ -13,6 +13,9 @@ interface MaintenanceDao {
     @Query("SELECT * FROM motorcycles ORDER BY created_at DESC")
     fun observeAll(): Flow<List<MotorcycleEntity>>
 
+    @Query("SELECT * FROM motorcycles")
+    suspend fun list(): List<MotorcycleEntity>
+
     @Query("SELECT * FROM motorcycles WHERE id = :id")
     suspend fun getById(id: Long): MotorcycleEntity?
 

@@ -107,6 +107,7 @@ class MyProfileDialog : DialogFragment() {
                     RiderProfile.setProfile(name, RiderProfile.color.value)
                     SocialDirectory.saveBioAvatar(bio, picked)
                     SocialDirectory.publishMyProfile()
+                    com.turing.rider.account.AccountManager.markDirty()
                     Toast.makeText(app, R.string.profile_saved, Toast.LENGTH_SHORT).show()
                     dismissAllowingStateLoss()
                 }

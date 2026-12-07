@@ -151,7 +151,7 @@ class MapViewModel(private val app: Application) : AndroidViewModel(app) {
         val s = state.value
         if (tripStartMs == 0L || s.tripMeters < MIN_TRIP_M) return
         val t = TripEntity(tripStartMs, System.currentTimeMillis(), s.tripMeters, s.maxSpeedKmh, trackedMs)
-        ioScope.launch { tripDao.upsert(t) } // id = waktu mulai, jadi simpan berulang hanya memperbarui
+        ioScope.launch { tripDao.upsert(t); com.turing.rider.account.AccountManager.markDirty() } // id = waktu mulai, jadi simpan berulang hanya memperbarui
     }
     fun fetchLastKnown(onResult: (Location?) -> Unit) = LocationHub.fetchLastKnown(onResult)
 

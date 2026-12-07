@@ -20,13 +20,14 @@ class GarageViewModel(app: Application) : AndroidViewModel(app) {
 
     fun save(motorcycle: MotorcycleEntity) = viewModelScope.launch {
         if (motorcycle.id == 0L) dao.insert(motorcycle) else dao.update(motorcycle)
+        com.turing.rider.account.AccountManager.markDirty()
     }
 
-    fun delete(motorcycle: MotorcycleEntity) = viewModelScope.launch { dao.delete(motorcycle) }
+    fun delete(motorcycle: MotorcycleEntity) = viewModelScope.launch { dao.delete(motorcycle); com.turing.rider.account.AccountManager.markDirty() }
 
-    fun updateOdometer(id: Long, km: Int) = viewModelScope.launch { dao.updateOdometer(id, km) }
+    fun updateOdometer(id: Long, km: Int) = viewModelScope.launch { dao.updateOdometer(id, km); com.turing.rider.account.AccountManager.markDirty() }
 
-    fun markOilChanged(id: Long) = viewModelScope.launch { dao.markOilChanged(id) }
+    fun markOilChanged(id: Long) = viewModelScope.launch { dao.markOilChanged(id); com.turing.rider.account.AccountManager.markDirty() }
 
-    fun markAirFilterChanged(id: Long) = viewModelScope.launch { dao.markAirFilterChanged(id) }
+    fun markAirFilterChanged(id: Long) = viewModelScope.launch { dao.markAirFilterChanged(id); com.turing.rider.account.AccountManager.markDirty() }
 }

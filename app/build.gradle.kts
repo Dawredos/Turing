@@ -74,6 +74,11 @@ dependencies {
     implementation("com.google.firebase:firebase-database")
     implementation("com.google.firebase:firebase-auth")
 
+    // Login Google lewat Credential Manager (tanpa SDK Google Sign-In lama) untuk menyimpan progress di cloud
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+
     // WebRTC P2P (Interkom Internet serverless). Fork Android resmi dari Stream, paket tetap org.webrtc.*
     implementation("io.getstream:stream-webrtc-android:1.3.8")
 }

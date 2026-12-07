@@ -74,6 +74,7 @@ object FriendRepository {
         scope.launch {
             dao.delete(riderId)
             chatDao.deleteFor(riderId)
+            com.turing.rider.account.AccountManager.markDirty()
         }
     }
 

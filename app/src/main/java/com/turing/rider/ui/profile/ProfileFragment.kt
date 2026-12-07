@@ -46,6 +46,15 @@ class ProfileFragment : Fragment() {
 
     override fun onViewCreated(v: View, s: Bundle?) {
         bindEmergency()
+        b.btnAccount.setOnClickListener { com.turing.rider.ui.account.AccountSheet.show(parentFragmentManager) }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                com.turing.rider.account.AccountManager.state.collect { st ->
+                    b.btnAccount.text = if (st.signedIn) getString(R.string.acc_profile_button_in, st.label.ifBlank { st.provider })
+                    else getString(R.string.acc_profile_button_guest)
+                }
+            }
+        }
         b.btnMyProfile.setOnClickListener { com.turing.rider.ui.friends.MyProfileDialog.show(parentFragmentManager) }
         b.btnSettings.setOnClickListener {
             startActivity(Intent(requireContext(), SettingsActivity::class.java))

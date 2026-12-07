@@ -133,6 +133,18 @@ object SocialDirectory {
 
     // ---------- profil sendiri ----------
 
+    /** Pulihkan ID/bio/foto dari cadangan; ID akan diklaim ulang otomatis (uid pemilik sama). */
+    fun restoreProfile(handle: String, bio: String, avatarB64: String) {
+        prefs?.edit()
+            ?.putString(K_HANDLE, handle)?.putBoolean(K_CLAIMED, false)
+            ?.putString(K_BIO, bio.take(MAX_BIO))?.putString(K_AVATAR, avatarB64)?.commit()
+    }
+
+    /** Setelah riderId diganti baru: ID teman kembali ke bawaan dan belum diklaim. */
+    fun resetHandleForNewId() {
+        prefs?.edit()?.remove(K_HANDLE)?.putBoolean(K_CLAIMED, false)?.commit()
+    }
+
     fun saveBioAvatar(bio: String, avatarB64: String) {
         val b = bio.filter { !it.isISOControl() }.trim().take(MAX_BIO)
         prefs?.edit()?.putString(K_BIO, b)?.putString(K_AVATAR, avatarB64)?.apply()
@@ -284,6 +296,7 @@ object SocialDirectory {
     /** Simpan sebagai teman di perangkat ini, lalu kabari pihak lain agar otomatis menambahkan balik. */
     fun addFriend(p: PublicProfile) {
         FriendRepository.onPaired(p.riderId, p.name, p.color, explicit = true)
+        com.turing.rider.account.AccountManager.markDirty()
         push(p.riderId, "friend", "")
     }
 

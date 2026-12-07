@@ -14,9 +14,13 @@
                 android:src="@drawable/ic_settings" app:tint="@color/turing_dark" />
         </LinearLayout>
 
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnAccount"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp"
+            android:text="@string/acc_profile_button_guest" app:icon="@drawable/ic_profile" />
+
         <com.google.android.material.button.MaterialButton android:id="@+id/btnMyProfile"
             style="?attr/materialButtonOutlinedStyle"
-            android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
             android:text="@string/social_profile_button" app:icon="@drawable/ic_profile" />
 
         <!-- 1. Emergency & Contacts -->

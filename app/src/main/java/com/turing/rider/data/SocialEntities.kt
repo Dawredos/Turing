@@ -65,6 +65,9 @@ interface FriendDao {
     @Query("SELECT rider_id FROM friends")
     suspend fun ids(): List<String>
 
+    @Query("SELECT * FROM friends")
+    suspend fun all(): List<FriendEntity>
+
     @Query("DELETE FROM friends WHERE rider_id = :id")
     suspend fun delete(id: String)
 
@@ -115,6 +118,9 @@ interface TripDao {
 
     @Query("SELECT COUNT(*) AS trips, COALESCE(SUM(distance_m),0) AS distanceM, COALESCE(SUM(duration_ms),0) AS durationMs, COALESCE(MAX(max_speed_kmh),0) AS maxSpeed FROM trips")
     fun observeStats(): Flow<TripStats>
+
+    @Query("SELECT * FROM trips ORDER BY id DESC LIMIT :n")
+    suspend fun recent(n: Int): List<TripEntity>
 
     @Query("DELETE FROM trips")
     suspend fun clear()

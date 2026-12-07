@@ -101,6 +101,12 @@ object FirebaseChat {
         }
     }
 
+    internal fun auth(): FirebaseAuth? = try {
+        database()?.let { FirebaseAuth.getInstance(it.app) }
+    } catch (e: Exception) {
+        null
+    }
+
     /**
      * Login anonim Firebase (uid tetap per instalasi). Dipakai Rules `handles`/`profiles`/`invites` untuk menentukan
      * pemilik data. null bila gagal (offline, atau "Anonymous" belum diaktifkan di Firebase Console).
