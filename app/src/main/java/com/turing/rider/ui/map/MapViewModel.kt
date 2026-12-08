@@ -6,6 +6,7 @@ import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.turing.rider.R
+import com.turing.rider.data.TrackCodec
 import com.turing.rider.data.TripEntity
 import com.turing.rider.data.TuringDatabase
 import com.turing.rider.location.LocationHub
@@ -57,6 +58,7 @@ class MapViewModel(private val app: Application) : AndroidViewModel(app) {
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO) // tetap hidup saat onCleared()
     private var tripStartMs = 0L
     private var trackedMs = 0L
+    private var tripDest = ""
     private var segStartMs = 0L // elapsedRealtime segmen pelacakan aktif; 0 = berhenti
 
     val state: StateFlow<TrackingState> = LocationHub.state
@@ -98,6 +100,10 @@ class MapViewModel(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             state.map { it.lastLocation }.filterNotNull().distinctUntilChanged().collect(::onLocation)
         }
+        // Ingat nama tujuan navigasi untuk log perjalanan (template)
+        viewModelScope.launch {
+            nav.collect { if (it.destinationName.isNotBlank()) tripDest = it.destinationName }
+        }
         // GPS berhenti dari mana pun (termasuk tombol "Hentikan" di notifikasi): tutup segmen + simpan perjalanan
         viewModelScope.launch {
             state.map { it.isTracking }.distinctUntilChanged().collect { tracking ->
@@ -134,6 +140,7 @@ class MapViewModel(private val app: Application) : AndroidViewModel(app) {
         LocationHub.resetTrip()
         tripStartMs = 0L
         trackedMs = 0L
+        tripDest = ""
         if (state.value.isTracking) {
             segStartMs = SystemClock.elapsedRealtime()
             tripStartMs = System.currentTimeMillis()
@@ -150,8 +157,14 @@ class MapViewModel(private val app: Application) : AndroidViewModel(app) {
     private fun saveTrip() {
         val s = state.value
         if (tripStartMs == 0L || s.tripMeters < MIN_TRIP_M) return
-        val t = TripEntity(tripStartMs, System.currentTimeMillis(), s.tripMeters, s.maxSpeedKmh, trackedMs)
-        ioScope.launch { tripDao.upsert(t); com.turing.rider.account.AccountManager.markDirty() } // id = waktu mulai, jadi simpan berulang hanya memperbarui
+        val pts = try { points.map { it.latitude to it.longitude } } catch (e: Exception) { emptyList() }
+        val startMs = tripStartMs
+        val endMs = System.currentTimeMillis()
+        val dest = tripDest
+        val tracked = trackedMs
+        ioScope.launch {
+            val t = TripEntity(startMs, endMs, s.tripMeters, s.maxSpeedKmh, tracked, TrackCodec.encode(pts), dest)
+            tripDao.upsert(t); com.turing.rider.account.AccountManager.markDirty() } // id = waktu mulai, jadi simpan berulang hanya memperbarui
     }
     fun fetchLastKnown(onResult: (Location?) -> Unit) = LocationHub.fetchLastKnown(onResult)
 

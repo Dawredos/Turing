@@ -21,6 +21,9 @@ object RadarConfig {
      * Jika Anda memasang google-services.json + plugin com.google.gms.google-services, nilai ini diabaikan.
      */
     const val FIREBASE_APP_ID = "1:526513096520:android:55acff550f5d58f76ad57d"
+    /** Dipakai FCM (push): Project ID dan Sender ID (= nomor proyek, bagian tengah FIREBASE_APP_ID). */
+    const val FIREBASE_PROJECT_ID = "myturing-a040e"
+    const val FIREBASE_SENDER_ID = "526513096520"
     const val FIREBASE_API_KEY = "AIzaSyBjVmwsOtYTGamOVtlO--ZlTo-UyPyvJaU"
 
     /**

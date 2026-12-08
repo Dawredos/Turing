@@ -79,6 +79,8 @@ class AccountSheet : BottomSheetDialogFragment() {
         if (on) _b?.tvError?.isVisible = false
     }
 
+    private fun detail(): String = AccountManager.lastError.let { if (it.isBlank()) "" else "\n[$it]" }
+
     private fun error(msg: String) {
         _b?.tvError?.text = msg
         _b?.tvError?.isVisible = true
@@ -98,12 +100,13 @@ class AccountSheet : BottomSheetDialogFragment() {
                 SignInResult.SWITCHED -> onSwitched()
                 SignInResult.CANCELLED -> Unit
                 SignInResult.NOT_CONFIGURED -> error(getString(R.string.acc_err_not_configured))
-                SignInResult.NO_NETWORK -> error(getString(R.string.acc_err_network))
-                SignInResult.NO_GOOGLE_ACCOUNT -> error(getString(R.string.acc_err_no_google))
+                SignInResult.NO_NETWORK -> error(getString(R.string.acc_err_network) + detail())
+                SignInResult.NO_GOOGLE_ACCOUNT -> error(getString(R.string.acc_err_no_google) + detail())
+                SignInResult.PROVIDER_DISABLED -> error(getString(R.string.acc_err_provider))
                 SignInResult.WRONG_PASSWORD -> error(getString(R.string.acc_err_wrong_password))
                 SignInResult.WEAK_PASSWORD -> error(getString(R.string.acc_err_weak))
                 SignInResult.INVALID_EMAIL -> error(getString(R.string.acc_err_email))
-                SignInResult.FAILED -> error(getString(R.string.acc_err_failed))
+                SignInResult.FAILED -> error(getString(R.string.acc_err_failed) + detail())
             }
         }
     }

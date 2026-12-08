@@ -70,7 +70,8 @@ object GroupAlerts {
                 "f" to RiderProfile.riderId, "n" to RiderProfile.name.value, "m" to text.take(120),
                 "t" to ServerValue.TIMESTAMP
             )
-        ).addOnFailureListener { Log.w(TAG, "kirim gagal: ${it.message}") }
+        ).addOnSuccessListener { com.turing.rider.push.PushClient.notifyAlert(room, text) }
+            .addOnFailureListener { Log.w(TAG, "kirim gagal: ${it.message}") }
     }
 
     /** Idempoten. Mengikuti perubahan kode ruang. Dipanggil dari MainActivity dan AlertService. */
@@ -132,6 +133,12 @@ object GroupAlerts {
         if (!AppSettings.rainAlerts(appContext)) return
         _banner.tryEmit(GroupAlert(msg, name, true))
         if (!AppVisibility.isForeground) notify(key, name, msg)
+    }
+
+    /** Notifikasi dari push FCM (aplikasi tertutup). */
+    fun showPush(ctx: Context, name: String, msg: String) {
+        init(ctx)
+        notify("push_${System.currentTimeMillis()}", name, msg)
     }
 
     private fun notify(key: String, name: String, msg: String) {

@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [MotorcycleEntity::class, FriendEntity::class, ChatMessageEntity::class, TripEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class TuringDatabase : RoomDatabase() {
@@ -32,13 +32,20 @@ abstract class TuringDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `trips` ADD COLUMN `track` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `trips` ADD COLUMN `dest` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun get(context: Context): TuringDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     TuringDatabase::class.java,
                     "turing.db"
-                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
             }
     }
 }

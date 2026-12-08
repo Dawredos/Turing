@@ -14,11 +14,14 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import com.google.android.gms.tasks.Task
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.AuthCredential
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.GoogleAuthProvider
@@ -58,7 +61,7 @@ enum class SignInResult {
     LINKED,
     /** Masuk ke akun yang sudah ada (mis. HP baru): tawarkan pemulihan cadangan. */
     SWITCHED,
-    CANCELLED, NOT_CONFIGURED, NO_NETWORK, NO_GOOGLE_ACCOUNT, WRONG_PASSWORD, WEAK_PASSWORD, INVALID_EMAIL, FAILED
+    CANCELLED, NOT_CONFIGURED, NO_NETWORK, NO_GOOGLE_ACCOUNT, WRONG_PASSWORD, WEAK_PASSWORD, INVALID_EMAIL, PROVIDER_DISABLED, FAILED
 }
 
 /** [signedIn] = akun Google/Email (bukan tamu). */
@@ -122,38 +125,67 @@ object AccountManager {
 
     // ---------------------------------------------------------------- login
 
+    /** Pesan teknis terakhir (kode error) agar penyebab login gagal bisa dilihat di layar. */
+    @Volatile var lastError: String = ""
+
+    private suspend fun googleToken(activity: Activity, option: androidx.credentials.CredentialOption): String? {
+        val req = GetCredentialRequest.Builder().addCredentialOption(option).build()
+        val cred = CredentialManager.create(activity).getCredential(activity, req).credential
+        return if (cred is CustomCredential && cred.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL)
+            GoogleIdTokenCredential.createFrom(cred.data).idToken else null
+    }
+
     suspend fun signInWithGoogle(activity: Activity): SignInResult {
         val webId = AccountConfig.GOOGLE_WEB_CLIENT_ID
+        lastError = ""
         if (webId.isBlank()) return SignInResult.NOT_CONFIGURED
         if (FirebaseChat.ensureAuth() == null) return SignInResult.NO_NETWORK
-        val token = try {
-            val option = GetGoogleIdOption.Builder()
+        var token: String? = null
+        try {
+            // Percobaan 1: bottom sheet pilih akun
+            token = googleToken(activity, GetGoogleIdOption.Builder()
                 .setFilterByAuthorizedAccounts(false)
                 .setServerClientId(webId)
                 .setAutoSelectEnabled(false)
-                .build()
-            val req = GetCredentialRequest.Builder().addCredentialOption(option).build()
-            val cred = CredentialManager.create(activity).getCredential(activity, req).credential
-            if (cred is CustomCredential && cred.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                GoogleIdTokenCredential.createFrom(cred.data).idToken
-            } else return SignInResult.FAILED
+                .build())
         } catch (e: GetCredentialCancellationException) {
             return SignInResult.CANCELLED
         } catch (e: androidx.credentials.exceptions.NoCredentialException) {
-            return SignInResult.NO_GOOGLE_ACCOUNT
+            lastError = "NoCredential(1): ${e.message}"
+            Log.w(TAG, lastError)
         } catch (e: GetCredentialException) {
-            Log.w(TAG, "Google: ${e.type} ${e.message}")
-            return SignInResult.FAILED
+            lastError = "${e.type}: ${e.message}"
+            Log.w(TAG, "Google(1): $lastError")
         } catch (e: Exception) {
-            Log.w(TAG, "Google: ${e.message}")
-            return SignInResult.FAILED
+            lastError = "${e.javaClass.simpleName}: ${e.message}"
+            Log.w(TAG, "Google(1): $lastError")
         }
+        if (token == null) {
+            // Percobaan 2: alur "Sign in with Google" (tombol), lebih toleran
+            try {
+                token = googleToken(activity, GetSignInWithGoogleOption.Builder(webId).build())
+            } catch (e: GetCredentialCancellationException) {
+                return SignInResult.CANCELLED
+            } catch (e: androidx.credentials.exceptions.NoCredentialException) {
+                lastError += " | NoCredential(2): ${e.message}"
+                return SignInResult.NO_GOOGLE_ACCOUNT
+            } catch (e: GetCredentialException) {
+                lastError += " | ${e.type}: ${e.message}"
+                Log.w(TAG, "Google(2): $lastError")
+                return SignInResult.FAILED
+            } catch (e: Exception) {
+                lastError += " | ${e.javaClass.simpleName}: ${e.message}"
+                return SignInResult.FAILED
+            }
+        }
+        if (token == null) return SignInResult.FAILED
         return complete(GoogleAuthProvider.getCredential(token, null), null)
     }
 
     /** Email + kata sandi: akun dibuat bila belum ada, masuk bila sudah ada. */
     suspend fun signInWithEmail(email: String, password: String): SignInResult {
-        if (FirebaseChat.ensureAuth() == null) return SignInResult.NO_NETWORK
+        lastError = ""
+        if (FirebaseChat.ensureAuth() == null) { lastError = "anonymous auth gagal (cek Anonymous diaktifkan & internet)"; return SignInResult.NO_NETWORK }
         return complete(EmailAuthProvider.getCredential(email.trim(), password), email.trim() to password)
     }
 
@@ -181,7 +213,15 @@ object AccountManager {
         } catch (e: FirebaseAuthInvalidCredentialsException) {
             val bad = e.errorCode == "ERROR_INVALID_EMAIL" || e.errorCode == "ERROR_MALFORMED_EMAIL"
             return if (bad) SignInResult.INVALID_EMAIL else SignInResult.WRONG_PASSWORD
+        } catch (e: FirebaseNetworkException) {
+            lastError = "network"
+            return SignInResult.NO_NETWORK
+        } catch (e: FirebaseAuthException) {
+            lastError = e.errorCode
+            Log.w(TAG, "login: ${e.errorCode} ${e.message}")
+            return if (e.errorCode == "ERROR_OPERATION_NOT_ALLOWED") SignInResult.PROVIDER_DISABLED else SignInResult.FAILED
         } catch (e: Exception) {
+            lastError = "${e.javaClass.simpleName}: ${e.message}"
             Log.w(TAG, "login: ${e.message}")
             return SignInResult.FAILED
         }
@@ -227,7 +267,7 @@ object AccountManager {
                 .put("bio", SocialDirectory.bio.value)
                 .put("avatar", SocialDirectory.avatar.value)
                 .put("trips", JSONArray().also { a ->
-                    trips.forEach { a.put(JSONArray().put(it.id).put(it.endTime).put(it.distanceM.toDouble()).put(it.maxSpeedKmh).put(it.durationMs)) }
+                    trips.forEach { a.put(JSONArray().put(it.id).put(it.endTime).put(it.distanceM.toDouble()).put(it.maxSpeedKmh).put(it.durationMs).put(it.track).put(it.dest)) }
                 })
                 .put("friends", JSONArray().also { a ->
                     friends.forEach { a.put(JSONArray().put(it.riderId).put(it.callsign).put(it.color).put(it.lastConnectedTime).put(it.lastSeen).put(it.tripCount)) }
@@ -298,7 +338,7 @@ object AccountManager {
             val trips = j.optJSONArray("trips") ?: JSONArray()
             for (i in 0 until trips.length()) {
                 val a = trips.getJSONArray(i)
-                room.tripDao().upsert(TripEntity(a.getLong(0), a.getLong(1), a.getDouble(2).toFloat(), a.getInt(3), a.getLong(4)))
+                room.tripDao().upsert(TripEntity(a.getLong(0), a.getLong(1), a.getDouble(2).toFloat(), a.getInt(3), a.getLong(4), a.optString(5, ""), a.optString(6, "")))
             }
             val friends = j.optJSONArray("friends") ?: JSONArray()
             for (i in 0 until friends.length()) {

@@ -78,6 +78,8 @@ object FirebaseChat {
                     appContext,
                     FirebaseOptions.Builder()
                         .setApplicationId(RadarConfig.FIREBASE_APP_ID)
+                        .setProjectId(RadarConfig.FIREBASE_PROJECT_ID)
+                        .setGcmSenderId(RadarConfig.FIREBASE_SENDER_ID)
                         .setDatabaseUrl(url)
                         .apply { if (RadarConfig.FIREBASE_API_KEY.isNotBlank()) setApiKey(RadarConfig.FIREBASE_API_KEY) }
                         .build(),

@@ -115,6 +115,7 @@ object ChatRepository {
             scope.launch {
                 if (error == null) {
                     dao.setStatus(m.id, ChatMessageEntity.STATUS_SENT) // "Mengirim…" -> "Terkirim"
+                    com.turing.rider.push.PushClient.notifyChat(m.friendId, m.text)
                 } else {
                     Log.w(TAG, "Pesan ${m.id} gagal: $error")
                     dao.setStatus(m.id, ChatMessageEntity.STATUS_FAILED) // UI menawarkan kirim ulang

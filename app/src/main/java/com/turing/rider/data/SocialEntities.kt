@@ -45,7 +45,11 @@ data class TripEntity(
     @ColumnInfo(name = "end_time") val endTime: Long,
     @ColumnInfo(name = "distance_m") val distanceM: Float,
     @ColumnInfo(name = "max_speed_kmh") val maxSpeedKmh: Int,
-    @ColumnInfo(name = "duration_ms") val durationMs: Long
+    @ColumnInfo(name = "duration_ms") val durationMs: Long,
+    /** Jalur perjalanan (encoded polyline, maks ~300 titik); kosong untuk perjalanan lama. */
+    @ColumnInfo(name = "track", defaultValue = "''") val track: String = "",
+    /** Nama tujuan bila memakai navigasi. */
+    @ColumnInfo(name = "dest", defaultValue = "''") val dest: String = ""
 )
 
 data class TripStats(val trips: Int, val distanceM: Double, val durationMs: Long, val maxSpeed: Int)
@@ -118,6 +122,12 @@ interface TripDao {
 
     @Query("SELECT COUNT(*) AS trips, COALESCE(SUM(distance_m),0) AS distanceM, COALESCE(SUM(duration_ms),0) AS durationMs, COALESCE(MAX(max_speed_kmh),0) AS maxSpeed FROM trips")
     fun observeStats(): Flow<TripStats>
+
+    @Query("SELECT * FROM trips WHERE id BETWEEN :from AND :to ORDER BY id DESC")
+    fun observeBetween(from: Long, to: Long): Flow<List<TripEntity>>
+
+    @Query("SELECT * FROM trips WHERE id = :id")
+    suspend fun byId(id: Long): TripEntity?
 
     @Query("SELECT * FROM trips ORDER BY id DESC LIMIT :n")
     suspend fun recent(n: Int): List<TripEntity>

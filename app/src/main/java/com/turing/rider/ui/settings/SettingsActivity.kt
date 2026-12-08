@@ -85,6 +85,7 @@ class SettingsActivity : AppCompatActivity() {
             AppSettings.setLiveAlerts(this, on)
             if (on) com.turing.rider.service.AlertService.startIfEnabled(this)
             else com.turing.rider.service.AlertService.stop(this)
+            com.turing.rider.push.PushRegistrar.sync(this)
         }
         b.rowLiveAlerts.setOnClickListener { b.swLiveAlerts.toggle() }
 

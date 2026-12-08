@@ -39,3 +39,21 @@ Dipasang ke Nearby Connections + IntercomService di Task 6.
 ```
 - Keluar dari akun: dicadangkan dulu, lalu data lokal dihapus dan aplikasi dimulai ulang sebagai tamu baru.
 - Facebook belum ada (butuh Facebook SDK, app review Meta, key hash).
+
+
+## Template perjalanan (poster)
+
+- Di tab **Profil**, ketuk salah satu perjalanan untuk membuka editor template.
+- Pilih foto latar (galeri), gaya (Klasik / Minimal / Kartu), ukuran (Feed 4:5 / Story 9:16), judul, dan detail yang tampil (rute, jarak, durasi, kecepatan maks, rata-rata, tanggal, tujuan, nama rider).
+- Watermark **Created by MyTuring** selalu ada di pojok kanan bawah dan tidak bisa dimatikan.
+- Hasil bisa disimpan ke galeri (`Pictures/MyTuring`) atau dibagikan lewat FileProvider.
+- Jalur rute disimpan bersama perjalanan (database v3, maksimal 300 titik per perjalanan, ikut cadangan cloud). Perjalanan lama sebelum update tidak punya rute.
+- Rute digambar sebagai garis (tanpa tile peta) sehingga tidak butuh internet.
+
+## Notifikasi push (FCM) lewat Cloudflare Worker
+
+Pengganti layanan siaga (AlertService) yang boros daya. Setup lengkap: `cloudflare-worker/PUSH_SETUP.md`.
+Aplikasi mendaftarkan token FCM ke `fcm/<riderId>`; setelah chat, undangan, atau peringatan rombongan terkirim ke Firebase,
+aplikasi memanggil Worker (`POST /push`, header `Authorization: Bearer <ID token Firebase>`), lalu Worker mengirim push data FCM.
+`PushService` menerima push dan menampilkan notifikasi (chat hanya dari teman). Selama `PushConfig.WORKER_URL` kosong,
+AlertService lama tetap dipakai sebagai cadangan.

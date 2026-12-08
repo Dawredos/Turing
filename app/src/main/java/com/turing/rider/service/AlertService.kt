@@ -116,6 +116,8 @@ class AlertService : Service() {
 
         /** Mulai bila diaktifkan di Pengaturan. Aman dipanggil berulang; gagal diam-diam bila OS menolak. */
         fun startIfEnabled(context: Context) {
+            // Push FCM aktif: tidak perlu service permanen (hemat daya). Hentikan sisa service lama.
+            if (com.turing.rider.push.PushConfig.ready) { stop(context); return }
             if (!AppSettings.liveAlerts(context)) return
             try {
                 ContextCompat.startForegroundService(context, Intent(context, AlertService::class.java))

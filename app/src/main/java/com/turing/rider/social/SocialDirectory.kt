@@ -338,6 +338,7 @@ object SocialDirectory {
                     ref.setValue(data).addOnCompleteListener { t -> if (c.isActive) c.resume(t.isSuccessful) }
                 }
             } ?: false
+            if (ok && kind == "invite") com.turing.rider.push.PushClient.notifyInvite(toId, room)
             finish(ok)
         }
     }
@@ -415,6 +416,14 @@ object SocialDirectory {
                     appContext.getString(R.string.social_notif_invite_text, name), inv)
             }
         }
+    }
+
+    /** Notifikasi undangan dari push FCM (aplikasi tertutup). Undangan sendiri tetap dibaca dari Firebase saat aplikasi dibuka. */
+    fun showPushInvite(ctx: Context, fromId: String, name: String, room: String) {
+        init(ctx)
+        notify(NOTIF_BASE + (fromId.hashCode() and 0xFFFF), appContext.getString(R.string.social_notif_invite_title),
+            appContext.getString(R.string.social_notif_invite_text, name),
+            Invite("", fromId, name, room, System.currentTimeMillis()))
     }
 
     private fun notify(id: Int, title: String, text: String, inv: Invite?) {

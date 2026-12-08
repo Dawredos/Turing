@@ -6,5 +6,5 @@ package com.turing.rider.account
  * (format 123456789-abcdef.apps.googleusercontent.com). Kosong = tombol Google menampilkan petunjuk, Email tetap jalan.
  */
 object AccountConfig {
-    const val GOOGLE_WEB_CLIENT_ID = "526513096520-68l6qsf87eqevhscf97shfpm9iulh7s0.apps.googleusercontent.com"
+    const val GOOGLE_WEB_CLIENT_ID = ""
 }

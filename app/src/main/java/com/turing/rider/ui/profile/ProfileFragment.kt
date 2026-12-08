@@ -36,7 +36,12 @@ import java.util.Locale
 class ProfileFragment : Fragment() {
     private var _b: FragmentProfileBinding? = null
     private val b get() = _b!!
-    private val tripAdapter = TripAdapter()
+    private val tripAdapter = TripAdapter(onClick = { t ->
+        startActivity(
+            android.content.Intent(requireContext(), com.turing.rider.ui.poster.TripPosterActivity::class.java)
+                .putExtra(com.turing.rider.ui.poster.TripPosterActivity.EXTRA_TRIP_ID, t.id)
+        )
+    })
     private val idr = Locale("id", "ID")
 
     override fun onCreateView(i: LayoutInflater, c: ViewGroup?, s: Bundle?): View =
@@ -46,6 +51,7 @@ class ProfileFragment : Fragment() {
 
     override fun onViewCreated(v: View, s: Bundle?) {
         bindEmergency()
+        b.btnAllTrips.setOnClickListener { startActivity(android.content.Intent(requireContext(), TripHistoryActivity::class.java)) }
         b.btnAccount.setOnClickListener { com.turing.rider.ui.account.AccountSheet.show(parentFragmentManager) }
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {

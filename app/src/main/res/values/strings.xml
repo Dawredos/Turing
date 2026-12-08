@@ -535,8 +535,8 @@
     <string name="social_invite_busy">Matikan interkom offline dulu, lalu terima undangan lagi.</string>
     <string name="social_profile_button">Profil &amp; ID teman</string>
     <!-- Notifikasi siaga -->
-    <string name="set_live_alerts">Notifikasi siaga (realtime)</string>
-    <string name="set_live_alerts_sub">Chat dan undangan interkom tetap masuk walau aplikasi ditutup. Menampilkan notifikasi kecil yang menetap.</string>
+    <string name="set_live_alerts">Notifikasi push (hemat daya)</string>
+    <string name="set_live_alerts_sub">Chat, undangan interkom, dan peringatan rombongan tetap masuk walau aplikasi ditutup, tanpa service yang berjalan terus. Butuh Worker push (lihat README).</string>
     <string name="alert_channel_name">Notifikasi siaga</string>
     <string name="alert_channel_desc">Menjaga chat dan undangan tetap masuk saat aplikasi ditutup</string>
     <string name="alert_notif_title">MyTuring siaga</string>
@@ -646,7 +646,7 @@
     <string name="acc_err_fill">Isi email dan kata sandi.</string>
     <string name="acc_err_not_configured">Login Google belum dikonfigurasi (GOOGLE_WEB_CLIENT_ID kosong). Gunakan Email dulu.</string>
     <string name="acc_err_network">Tidak bisa terhubung. Cek internet lalu coba lagi.</string>
-    <string name="acc_err_no_google">Tidak ada akun Google di HP ini. Tambahkan akun Google di Pengaturan HP.</string>
+    <string name="acc_err_no_google">Login Google ditolak untuk aplikasi ini. Biasanya SHA-1 / Web client ID belum cocok dengan APK yang terpasang, atau akun Google belum ada di HP. Coba Email dulu.</string>
     <string name="acc_err_wrong_password">Email sudah terdaftar dan kata sandi salah.</string>
     <string name="acc_err_weak">Kata sandi terlalu lemah (minimal 6 karakter).</string>
     <string name="acc_err_email">Format email tidak valid.</string>
@@ -656,4 +656,45 @@
     <string name="acc_err_signout">Gagal mencadangkan sebelum keluar, jadi data tidak dihapus. Coba lagi.</string>
     <string name="acc_profile_button_guest">Masuk / Daftar (simpan progress)</string>
     <string name="acc_profile_button_in">Akun: %1$s</string>
+    <string name="acc_err_provider">Metode login ini belum diaktifkan di Firebase (Authentication → Sign-in method).</string>
+    <!-- Template perjalanan -->
+    <string name="poster_title">Template perjalanan</string>
+    <string name="poster_default_title">Perjalanan Touring</string>
+    <string name="poster_pick_photo">Pilih foto latar</string>
+    <string name="poster_remove_photo">Hapus foto</string>
+    <string name="poster_sec_style">Gaya</string>
+    <string name="poster_style_classic">Klasik</string>
+    <string name="poster_style_minimal">Minimal</string>
+    <string name="poster_style_card">Kartu</string>
+    <string name="poster_sec_size">Ukuran</string>
+    <string name="poster_size_45">Feed 4:5</string>
+    <string name="poster_size_story">Story 9:16</string>
+    <string name="poster_title_hint">Judul (opsional)</string>
+    <string name="poster_sec_details">Detail yang ditampilkan</string>
+    <string name="poster_d_route">Rute</string>
+    <string name="poster_d_distance">Jarak</string>
+    <string name="poster_d_duration">Durasi</string>
+    <string name="poster_d_max">Kecepatan maks</string>
+    <string name="poster_d_avg">Rata-rata</string>
+    <string name="poster_d_date">Tanggal</string>
+    <string name="poster_d_dest">Tujuan</string>
+    <string name="poster_d_rider">Nama rider</string>
+    <string name="poster_l_distance">JARAK</string>
+    <string name="poster_l_duration">DURASI</string>
+    <string name="poster_l_max">KECEPATAN MAKS</string>
+    <string name="poster_l_avg">RATA-RATA</string>
+    <string name="poster_no_route">Perjalanan lama ini belum menyimpan jalur rute, jadi rute tidak bisa ditampilkan. Perjalanan baru otomatis menyimpannya.</string>
+    <string name="poster_save">Simpan ke galeri</string>
+    <string name="poster_share">Bagikan</string>
+    <string name="poster_saved">Tersimpan di galeri (Pictures/MyTuring)</string>
+    <string name="poster_save_failed">Gagal menyimpan gambar</string>
+    <string name="poster_photo_failed">Foto tidak bisa dibuka</string>
+    <string name="poster_perm_denied">Izin penyimpanan ditolak. Gunakan tombol Bagikan.</string>
+    <string name="poster_row_action">Template ›</string>
+    <string name="hist_title">Riwayat perjalanan</string>
+    <string name="hist_pick_date">Filter tanggal</string>
+    <string name="hist_reset">Semua</string>
+    <string name="hist_summary">%1$d perjalanan • %2$s km</string>
+    <string name="hist_empty">Tidak ada perjalanan pada rentang ini.</string>
+    <string name="profile_all_trips">Lihat semua riwayat dan filter tanggal</string>
 </resources>

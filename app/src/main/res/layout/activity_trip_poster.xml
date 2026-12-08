@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/posterRoot"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/turing_background" android:orientation="vertical">
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/toolbar"
+        android:layout_width="match_parent" android:layout_height="?attr/actionBarSize"
+        android:background="@color/turing_surface"
+        app:navigationIcon="@drawable/ic_arrow_back" app:navigationIconTint="@color/turing_dark"
+        app:title="@string/poster_title" app:titleTextColor="@color/turing_text_primary" />
+
+    <ImageView
+        android:id="@+id/ivPreview"
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:padding="12dp" android:scaleType="fitCenter"
+        android:contentDescription="@string/poster_title" />
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent" android:layout_height="250dp"
+        android:background="@color/turing_surface">
+        <LinearLayout
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:padding="16dp">
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnPhoto"
+                    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:text="@string/poster_pick_photo" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnRemovePhoto"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:layout_marginStart="8dp" android:text="@string/poster_remove_photo" />
+            </LinearLayout>
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="12dp"
+                android:text="@string/poster_sec_style" android:textAppearance="@style/TextAppearance.Turing.Label" />
+            <com.google.android.material.chip.ChipGroup android:id="@+id/chipsStyle"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                app:selectionRequired="true" app:singleSelection="true">
+                <com.google.android.material.chip.Chip android:id="@+id/chipStyle0" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:checked="true" android:text="@string/poster_style_classic" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipStyle1" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/poster_style_minimal" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipStyle2" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/poster_style_card" />
+            </com.google.android.material.chip.ChipGroup>
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                android:text="@string/poster_sec_size" android:textAppearance="@style/TextAppearance.Turing.Label" />
+            <com.google.android.material.chip.ChipGroup android:id="@+id/chipsSize"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                app:selectionRequired="true" app:singleSelection="true">
+                <com.google.android.material.chip.Chip android:id="@+id/chipSize45" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:checked="true" android:text="@string/poster_size_45" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipSizeStory" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/poster_size_story" />
+            </com.google.android.material.chip.ChipGroup>
+
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                android:hint="@string/poster_title_hint">
+                <com.google.android.material.textfield.TextInputEditText android:id="@+id/etTitle"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="textCapSentences" android:maxLength="32" android:maxLines="1" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="12dp"
+                android:text="@string/poster_sec_details" android:textAppearance="@style/TextAppearance.Turing.Label" />
+            <com.google.android.material.chip.ChipGroup android:id="@+id/chipsDetails"
+                android:layout_width="match_parent" android:layout_height="wrap_content">
+                <com.google.android.material.chip.Chip android:id="@+id/chipRoute" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:checked="true" android:text="@string/poster_d_route" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipDistance" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:checked="true" android:text="@string/poster_d_distance" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipDuration" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:checked="true" android:text="@string/poster_d_duration" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipMax" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:checked="true" android:text="@string/poster_d_max" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipAvg" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:checked="true" android:text="@string/poster_d_avg" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipDate" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:checked="true" android:text="@string/poster_d_date" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipDest" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:checked="true" android:text="@string/poster_d_dest" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipRider" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:checked="true" android:text="@string/poster_d_rider" />
+            </com.google.android.material.chip.ChipGroup>
+
+            <TextView android:id="@+id/tvNoRoute" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" android:text="@string/poster_no_route"
+                android:textColor="@color/turing_warning" android:textSize="13sp" android:visibility="gone" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:background="@color/turing_surface" android:orientation="horizontal"
+        android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingBottom="12dp">
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnSave"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:text="@string/poster_save" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnShare"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="8dp" android:text="@string/poster_share" />
+    </LinearLayout>
+</LinearLayout>

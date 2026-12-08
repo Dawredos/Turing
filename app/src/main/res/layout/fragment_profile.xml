@@ -79,6 +79,10 @@
                     android:text="@string/profile_trips_empty" android:textAppearance="@style/TextAppearance.Turing.Body" />
                 <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvTrips"
                     android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:nestedScrollingEnabled="false" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnAllTrips"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp"
+                    android:text="@string/profile_all_trips" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
