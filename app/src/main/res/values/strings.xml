@@ -542,7 +542,7 @@
     <string name="alert_notif_title">MyTuring siaga</string>
     <string name="alert_notif_text">Menunggu chat dan undangan interkom</string>
     <string name="set_made_by">Dibuat oleh</string>
-    <string name="set_made_by_sub">Adam Winatra (Daw) · ADWIN GROUP</string>
+    <string name="set_made_by_sub">Adam Winatra (Daw) · DWIX Labs</string>
     <string name="set_rain_alerts">Peringatan hujan di rute</string>
     <string name="set_rain_alerts_sub">Cek cuaca (Open-Meteo) di depan rute saat navigasi, lalu kabari rombongan otomatis</string>
     <string name="rain_title_fmt">Hujan %1$d menit lagi di depan</string>
