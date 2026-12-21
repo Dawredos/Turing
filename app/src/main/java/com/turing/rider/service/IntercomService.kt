@@ -18,6 +18,12 @@ import com.turing.rider.MainActivity
 import com.turing.rider.R
 import com.turing.rider.audio.AudioEngine
 import com.turing.rider.audio.EffectStatus
+import com.turing.rider.hotspot.HotspotIntercom
+import com.turing.rider.hotspot.HotspotPhase
+import com.turing.rider.hotspot.HotspotRole
+import com.turing.rider.hotspot.HotspotSession
+import com.turing.rider.hotspot.HsPairing
+import com.turing.rider.hotspot.HsPeer
 import com.turing.rider.music.MusicShare
 import com.turing.rider.p2p.NearbyIntercom
 import com.turing.rider.p2p.Peer
@@ -59,6 +65,7 @@ class IntercomService : Service() {
 
     private lateinit var engine: AudioEngine
     private lateinit var nearby: NearbyIntercom
+    private lateinit var hotspot: HotspotIntercom
     @Volatile private var webrtc: WebRtcIntercomManager? = null
     private var wakeLock: PowerManager.WakeLock? = null
 
@@ -82,6 +89,15 @@ class IntercomService : Service() {
         override fun backlogBytes(peerId: String): Long = webrtc?.musicBacklog(peerId) ?: 0L
     }
 
+    /** Jalur "Dengar bareng" lewat server relay Hotspot (mode Hotspot LAN Only). id = riderId. */
+    private val hotspotLink = object : MusicShare.MusicLink {
+        override fun peerIds(): List<String> = hotspot.peerIds()
+        override fun nameOf(peerId: String): String =
+            IntercomStateHolder.state.value.peers.firstOrNull { it.id == peerId }?.name ?: "Rider"
+        override fun send(peerId: String, packet: ByteArray): Boolean = hotspot.sendMusic(peerId, packet)
+        override fun backlogBytes(peerId: String): Long = hotspot.musicBacklog(peerId)
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -92,8 +108,9 @@ class IntercomService : Service() {
 
         engine = AudioEngine(this, object : AudioEngine.Listener {
             override fun onCapturedFrame(pcm: ByteArray) {
-                // Hanya dipakai mode P2P (Nearby). Mode Internet: mikrofon dikelola WebRTC sendiri.
-                nearby.broadcast(pcm)
+                // Mode P2P (Nearby) dan Hotspot memakai AudioEngine ini. Mode Internet: mikrofon dikelola WebRTC sendiri.
+                if (IntercomStateHolder.state.value.transport == IntercomTransport.HOTSPOT) hotspot.broadcast(pcm)
+                else nearby.broadcast(pcm)
             }
 
             override fun onError(message: String) {
@@ -134,6 +151,8 @@ class IntercomService : Service() {
             override fun onError(message: String) = IntercomStateHolder.setError(message)
         })
 
+        hotspot = HotspotIntercom(this, hotspotCallback(), hotspotEvents())
+
         observeState()
     }
 
@@ -143,6 +162,7 @@ class IntercomService : Service() {
             ACTION_STOP -> shutdown()
             ACTION_TOGGLE_MUTE -> IntercomStateHolder.setMuted(!IntercomStateHolder.state.value.muted)
             ACTION_RETRY_NET -> retryInternetVoice()
+            ACTION_HOTSPOT_REFRESH_QR -> if (!stopping) hotspot.refreshQr()
             else -> if (!foregroundStarted) stopSelf()
         }
         return START_NOT_STICKY
@@ -157,6 +177,7 @@ class IntercomService : Service() {
             webrtc?.stop()
             webrtc = null
             nearby.stop()
+            hotspot.stop()
             engine.stop()
             releaseWakeLock()
             IntercomStateHolder.reset()
@@ -180,7 +201,8 @@ class IntercomService : Service() {
 
         acquireWakeLock()
         IntercomStateHolder.update { copy(status = IntercomStatus.STARTING, error = null) }
-        ChatRepository.startSync()
+        // Mode Hotspot = LAN Only: tidak menyalakan sinkronisasi Firebase demi interkom ini
+        if (IntercomStateHolder.state.value.transport != IntercomTransport.HOTSPOT) ChatRepository.startSync()
 
         scope.launch {
             val internet = IntercomStateHolder.state.value.transport == IntercomTransport.INTERNET
@@ -206,6 +228,15 @@ class IntercomService : Service() {
                     }
                     MusicShare.attach(webrtcLink)
                 }
+                IntercomTransport.HOTSPOT -> {
+                    if (!startHotspot()) {
+                        shutdown()
+                        return@launch
+                    }
+                    MusicShare.attach(hotspotLink)
+                    RadarHub.setSender { fix -> hotspot.broadcastLocation(fix) }
+                    ChatRepository.nearbySend = { rid, bytes -> hotspot.sendChat(rid, bytes) }
+                }
             }
             IntercomStateHolder.update { copy(status = IntercomStatus.ACTIVE) }
         }
@@ -221,6 +252,7 @@ class IntercomService : Service() {
         webrtc?.stop()
         webrtc = null
         nearby.stop() // putuskan semua koneksi P2P & hentikan radio
+        hotspot.stop() // tutup server/klien Hotspot, matikan hotspot lokal, lepas Wi-Fi klien
 
         scope.launch {
             withContext(workerDispatcher) { engine.stop() }
@@ -309,6 +341,88 @@ class IntercomService : Service() {
         }
     }
 
+    /**
+     * Mulai Interkom Hotspot (LAN Only). Host: buat room + nyalakan hotspot lokal + tampilkan QR.
+     * Klien: sambung ke Wi-Fi Host dari QR yang dipindai UI ([HotspotSession.pendingPairing]).
+     * @return false (dengan pesan galat) bila klien dinyalakan tanpa QR.
+     */
+    private fun startHotspot(): Boolean {
+        RiderProfile.init(this)
+        val role = IntercomStateHolder.state.value.hotspotRole
+        if (role == HotspotRole.CLIENT) {
+            val p = HotspotSession.pendingPairing
+            if (p == null) {
+                IntercomStateHolder.setError(getString(R.string.hotspot_err_no_qr))
+                return false
+            }
+            HotspotSession.pendingPairing = null
+            IntercomStateHolder.update {
+                copy(hotspotPhase = HotspotPhase.JOINING_WIFI, hotspotRoom = p.room, hotspotSsid = p.ssid, hotspotQr = null, hotspotDetail = null)
+            }
+            hotspot.startClient(p, RiderProfile.riderId, RiderProfile.name.value)
+        } else {
+            val room = RiderProfile.shortRoomCode()
+            IntercomStateHolder.update {
+                copy(hotspotPhase = HotspotPhase.STARTING_AP, hotspotRoom = room, hotspotQr = null, hotspotSsid = null, hotspotDetail = null)
+            }
+            hotspot.startHost(room, RiderProfile.riderId, RiderProfile.name.value)
+        }
+        return true
+    }
+
+    private fun hotspotEvents() = object : HotspotIntercom.Events {
+        override fun onPhase(phase: HotspotPhase, detail: String?) {
+            IntercomStateHolder.update { copy(hotspotPhase = phase, hotspotDetail = detail) }
+        }
+
+        override fun onPairing(pairing: HsPairing?) {
+            IntercomStateHolder.update {
+                copy(
+                    hotspotQr = pairing?.encode(),
+                    hotspotSsid = pairing?.ssid ?: hotspotSsid,
+                    hotspotRoom = pairing?.room ?: hotspotRoom,
+                    hotspotQrExpiresAtMs = pairing?.expiresAtMs ?: 0L
+                )
+            }
+        }
+    }
+
+    private fun hotspotCallback() = object : HotspotIntercom.Callback {
+        private var known = emptyMap<String, Peer>()
+
+        @Synchronized
+        override fun onPeersChanged(peers: List<HsPeer>) {
+            val list = peers.map { Peer(it.id, it.name, it.id) } // id = riderId (stabil lintas reconnect)
+            val now = list.associateBy { it.id }
+            (known.keys - now.keys).forEach { id ->
+                engine.removePeer(id)
+                RadarHub.removePeer(id)
+                FriendRepository.touchSeen(id, System.currentTimeMillis())
+            }
+            list.forEach { if (it.riderId.isNotBlank()) FriendRepository.onPaired(it.riderId, it.name) }
+            known = now
+            IntercomStateHolder.update { copy(peers = list) }
+            MusicShare.onPeersChanged()
+        }
+
+        override fun onAudioReceived(peerId: String, pcm: ByteArray) = engine.playFrame(peerId, pcm)
+
+        override fun onLocationReceived(peerId: String, fix: RadarFix) {
+            val name = IntercomStateHolder.state.value.peers
+                .firstOrNull { it.id == peerId }?.name ?: getString(R.string.radar_friend_default_name)
+            RadarHub.onRemoteFix(peerId, name, fix)
+        }
+
+        override fun onChatReceived(peerId: String, json: ByteArray) = ChatRepository.onNearbyPacket(json)
+
+        override fun onMusicPacket(peerId: String, packet: ByteArray) = MusicShare.onPacket(peerId, packet)
+
+        override fun onError(message: String) {
+            IntercomStateHolder.setError(message)
+            scope.launch { shutdown() }
+        }
+    }
+
     private fun enterForeground(): Boolean {
         if (foregroundStarted) return true
         val micGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
@@ -357,12 +471,12 @@ class IntercomService : Service() {
             }
         }
         // Nilai AudioEngine hanya relevan di mode P2P; di mode Internet nilainya datang dari WebRtcIntercomManager
-        fun p2p() = IntercomStateHolder.state.value.transport == IntercomTransport.P2P
+        fun p2p() = IntercomStateHolder.state.value.transport != IntercomTransport.INTERNET // P2P dan Hotspot memakai AudioEngine
         scope.launch { engine.incomingVoice.collect { v -> if (p2p()) IntercomStateHolder.update { copy(incomingVoice = v) } } }
         scope.launch { engine.isTransmitting.collect { t -> if (p2p()) IntercomStateHolder.update { copy(transmitting = t) } } }
         scope.launch { engine.effects.collect { e -> if (p2p()) IntercomStateHolder.update { copy(effects = e) } } }
         scope.launch {
-            state.map { listOf(it.status, it.peers.size, it.muted, it.signalingConnected) }.distinctUntilChanged().collect {
+            state.map { listOf(it.status, it.peers.size, it.muted, it.signalingConnected, it.hotspotPhase) }.distinctUntilChanged().collect {
                 if (foregroundStarted && !stopping) {
                     getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
                 }
@@ -404,6 +518,10 @@ class IntercomService : Service() {
                     s.status == IntercomStatus.STARTING -> getString(R.string.intercom_notif_starting)
                     s.transport == IntercomTransport.INTERNET && !s.signalingConnected ->
                         getString(R.string.intercom_notif_net_connecting)
+                    s.transport == IntercomTransport.HOTSPOT && s.peers.isEmpty() ->
+                        getString(
+                            if (s.hotspotRole == HotspotRole.HOST) R.string.hotspot_notif_waiting else R.string.hotspot_notif_joining
+                        )
                     s.peers.isEmpty() -> getString(R.string.intercom_notif_searching)
                     else -> getString(R.string.intercom_notif_connected, s.peers.size)
                 }
@@ -452,6 +570,7 @@ class IntercomService : Service() {
         private const val ACTION_STOP = "com.turing.rider.action.INTERCOM_STOP"
         private const val ACTION_TOGGLE_MUTE = "com.turing.rider.action.INTERCOM_TOGGLE_MUTE"
         private const val ACTION_RETRY_NET = "com.turing.rider.action.INTERCOM_RETRY_NET"
+        private const val ACTION_HOTSPOT_REFRESH_QR = "com.turing.rider.action.INTERCOM_HOTSPOT_REFRESH_QR"
 
         private const val CHANNEL_ID = "turing_intercom"
         private const val NOTIFICATION_ID = 1001
@@ -468,6 +587,12 @@ class IntercomService : Service() {
         fun retryNet(context: Context) {
             if (IntercomStateHolder.state.value.status != IntercomStatus.ACTIVE) return
             context.startService(Intent(context, IntercomService::class.java).setAction(ACTION_RETRY_NET))
+        }
+
+        /** Host Hotspot: buat token + QR baru (QR lama tidak lagi bisa dipakai bergabung). */
+        fun refreshHotspotQr(context: Context) {
+            if (IntercomStateHolder.state.value.status != IntercomStatus.ACTIVE) return
+            context.startService(Intent(context, IntercomService::class.java).setAction(ACTION_HOTSPOT_REFRESH_QR))
         }
 
         /** Hentikan interkom: tutup audio, putuskan P2P, lepas wake lock. */

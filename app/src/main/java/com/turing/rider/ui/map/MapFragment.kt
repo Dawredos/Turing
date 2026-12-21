@@ -694,6 +694,8 @@ class MapFragment : Fragment() {
             snack(R.string.radar_need_p2p_intercom, Snackbar.LENGTH_LONG).show()
             return
         }
+        // Interkom Hotspot (LAN Only) sudah membuka tautan lokal yang dipakai radar offline
+        if (s.status != IntercomStatus.OFF && s.transport == IntercomTransport.HOTSPOT) return
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.radar_dialog_title)
             .setMessage(R.string.radar_dialog_message)
@@ -701,6 +703,7 @@ class MapFragment : Fragment() {
                 val ctx = requireContext()
                 IntercomStateHolder.setTransport(IntercomTransport.P2P)
                 RiderProfile.setInternetIntercom(false)
+                RiderProfile.setHotspotIntercom(false)
                 if (PermissionHelper.intercomMissing(ctx).isEmpty()) {
                     IntercomService.start(ctx)
                 } else {

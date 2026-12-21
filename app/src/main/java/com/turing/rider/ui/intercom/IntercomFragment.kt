@@ -31,6 +31,13 @@ import com.google.android.material.snackbar.Snackbar
 import com.turing.rider.R
 import com.turing.rider.audio.BoostScale
 import com.turing.rider.databinding.FragmentIntercomBinding
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.turing.rider.hotspot.HotspotPhase
+import com.turing.rider.hotspot.HotspotRole
+import com.turing.rider.hotspot.HotspotSession
+import com.turing.rider.hotspot.HsPairing
 import com.turing.rider.service.IntercomService
 import com.turing.rider.service.IntercomState
 import com.turing.rider.service.IntercomStateHolder
@@ -140,13 +147,19 @@ class IntercomFragment : Fragment() {
         // Mode koneksi: P2P offline atau Internet (WebRTC P2P). Hanya bisa diganti saat interkom mati.
         RiderProfile.init(requireContext())
         IntercomStateHolder.setTransport(
-            if (RiderProfile.internetIntercom.value) IntercomTransport.INTERNET else IntercomTransport.P2P
+            when {
+                RiderProfile.internetIntercom.value -> IntercomTransport.INTERNET
+                RiderProfile.hotspotIntercom.value -> IntercomTransport.HOTSPOT
+                else -> IntercomTransport.P2P
+            }
         )
         binding.switchInternetMode.setOnCheckedChangeListener { _, isChecked ->
             if (syncing) return@setOnCheckedChangeListener
             RiderProfile.setInternetIntercom(isChecked)
+            if (isChecked) RiderProfile.setHotspotIntercom(false) // Internet dan Hotspot saling eksklusif
             IntercomStateHolder.setTransport(if (isChecked) IntercomTransport.INTERNET else IntercomTransport.P2P)
         }
+        setupHotspot()
         // Ganti/buat kode saat Interkom Internet aktif -> sambung ulang ke ruang baru
         binding.btnIntercomRoom.setOnClickListener {
             RoomCodeDialog.show(requireContext()) { IntercomService.retryNet(requireContext()) }
@@ -196,6 +209,115 @@ class IntercomFragment : Fragment() {
                     }
                 }
             }
+        }
+    }
+
+    // ---------------------------------------------------------------- Hotspot (LAN Only)
+
+    /** Teks QR terakhir yang sudah digambar, agar bitmap tidak dibuat ulang tiap render. */
+    private var shownQr: String? = null
+
+    private fun setupHotspot() {
+        binding.switchHotspotMode.setOnCheckedChangeListener { _, isChecked ->
+            if (syncing) return@setOnCheckedChangeListener
+            RiderProfile.setHotspotIntercom(isChecked)
+            if (isChecked) RiderProfile.setInternetIntercom(false) // saling eksklusif dengan Internet
+            IntercomStateHolder.setTransport(if (isChecked) IntercomTransport.HOTSPOT else IntercomTransport.P2P)
+        }
+        binding.btnHotspotHost.setOnClickListener {
+            IntercomStateHolder.setHotspotRole(HotspotRole.HOST)
+            turnOn()
+        }
+        binding.btnHotspotScan.setOnClickListener { scanHotspotQr() }
+        binding.btnHotspotRefresh.setOnClickListener { IntercomService.refreshHotspotQr(requireContext()) }
+    }
+
+    private fun scanHotspotQr() {
+        val ctx = requireContext()
+        val options = GmsBarcodeScannerOptions.Builder()
+            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+            .enableAutoZoom()
+            .build()
+        GmsBarcodeScanning.getClient(ctx, options).startScan()
+            .addOnSuccessListener { b -> onHotspotCode(b.rawValue.orEmpty()) }
+            .addOnCanceledListener { /* pengguna menutup pemindai */ }
+            .addOnFailureListener {
+                // Modul pemindai Google belum ada/tidak tersedia: beri jalur manual (tempel kode)
+                if (_binding != null) {
+                    Toast.makeText(ctx, R.string.hotspot_scan_unavailable, Toast.LENGTH_LONG).show()
+                    askPasteHotspotCode()
+                }
+            }
+    }
+
+    private fun askPasteHotspotCode() {
+        val input = EditText(requireContext()).apply {
+            hint = getString(R.string.hotspot_paste_hint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            maxLines = 3
+        }
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val holder = FrameLayout(requireContext()).apply { setPadding(pad, pad / 2, pad, 0); addView(input) }
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.hotspot_paste_title)
+            .setView(holder)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.hotspot_paste_confirm) { _, _ -> onHotspotCode(input.text?.toString().orEmpty()) }
+            .show()
+    }
+
+    /** Kode QR/tempel diterima: simpan untuk Service lalu nyalakan Interkom sebagai klien. */
+    private fun onHotspotCode(raw: String) {
+        val pairing: HsPairing? = HsPairing.parse(raw)
+        if (pairing == null) {
+            Snackbar.make(binding.root, R.string.hotspot_scan_invalid, Snackbar.LENGTH_LONG).show()
+            return
+        }
+        HotspotSession.pendingPairing = pairing
+        IntercomStateHolder.setHotspotRole(HotspotRole.CLIENT)
+        turnOn()
+    }
+
+    private fun renderHotspot(s: IntercomState) {
+        val b = _binding ?: return
+        val hotspot = s.transport == IntercomTransport.HOTSPOT
+        syncing = true
+        b.switchHotspotMode.isChecked = hotspot
+        b.switchHotspotMode.isEnabled = s.status == IntercomStatus.OFF
+        syncing = false
+        b.layoutHotspot.isVisible = hotspot
+        if (!hotspot) return
+        b.layoutHotspotButtons.isVisible = s.status == IntercomStatus.OFF
+
+        val isHost = s.hotspotRole == HotspotRole.HOST
+        val on = s.status != IntercomStatus.OFF
+        val text = when (s.hotspotPhase) {
+            HotspotPhase.IDLE -> if (on) getString(R.string.hotspot_status_connecting) else null
+            HotspotPhase.STARTING_AP -> getString(R.string.hotspot_status_starting_ap)
+            HotspotPhase.WAITING_CLIENTS -> getString(R.string.hotspot_status_waiting)
+            HotspotPhase.JOINING_WIFI -> getString(R.string.hotspot_status_joining_wifi)
+            HotspotPhase.CONNECTING -> getString(R.string.hotspot_status_connecting)
+            HotspotPhase.CONNECTED ->
+                if (isHost) getString(R.string.hotspot_status_connected_host, s.peers.size)
+                else getString(R.string.hotspot_status_connected_client)
+            HotspotPhase.RECONNECTING -> getString(R.string.hotspot_status_reconnecting)
+            HotspotPhase.FAILED -> getString(R.string.hotspot_status_failed, s.hotspotDetail.orEmpty())
+        }
+        b.tvHotspotStatus.text = text
+        b.tvHotspotStatus.isVisible = on && text != null
+
+        val qr = s.hotspotQr
+        val showQr = on && isHost && qr != null
+        b.layoutHotspotQr.isVisible = showQr
+        if (showQr && qr != shownQr) {
+            shownQr = qr
+            b.ivHotspotQr.setImageBitmap(QrBitmap.create(qr!!))
+        }
+        if (!showQr) shownQr = null
+        if (showQr) {
+            b.tvHotspotInfo.text = getString(
+                R.string.hotspot_info_fmt, s.hotspotSsid.orEmpty(), RiderProfile.formatRoom(s.hotspotRoom.orEmpty())
+            )
         }
     }
 
@@ -499,6 +621,8 @@ class IntercomFragment : Fragment() {
         binding.tvTransportHint.setText(
             if (internet) R.string.intercom_mode_hint_internet else R.string.intercom_mode_hint_p2p
         )
+        if (s.transport == IntercomTransport.HOTSPOT) binding.tvTransportHint.setText(R.string.hotspot_top_hint)
+        renderHotspot(s)
         binding.btnIntercomRoom.isVisible = internet
         binding.tvRelayStatus.isVisible = internet
         val active = s.status == IntercomStatus.ACTIVE

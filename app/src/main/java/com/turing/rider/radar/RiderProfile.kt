@@ -25,6 +25,7 @@ object RiderProfile {
     private const val KEY_COLOR = "marker_color"
     private const val KEY_ROOM = "room_code"
     private const val KEY_INTERNET_INTERCOM = "internet_intercom"
+    private const val KEY_HOTSPOT_INTERCOM = "hotspot_intercom"
     private const val KEY_AUDIO_MODE = "audio_quality_mode"
     private const val SHORT_PREFIX = "TUR"
     private const val SHORT_LEN = 5
@@ -49,6 +50,10 @@ object RiderProfile {
     private val _internetIntercom = MutableStateFlow(false)
     val internetIntercom: StateFlow<Boolean> = _internetIntercom.asStateFlow()
 
+    private val _hotspotIntercom = MutableStateFlow(false)
+    /** Mode Interkom Hotspot (LAN Only). Bila Internet juga true, Internet yang menang (perilaku lama tidak berubah). */
+    val hotspotIntercom: StateFlow<Boolean> = _hotspotIntercom.asStateFlow()
+
     private val _audioMode = MutableStateFlow(AudioQualityMode.DEFAULT)
     val audioMode: StateFlow<AudioQualityMode> = _audioMode.asStateFlow()
 
@@ -72,6 +77,7 @@ object RiderProfile {
             ?: randomRoom().also { p.edit().putString(KEY_ROOM, it).apply() }
 
         _internetIntercom.value = p.getBoolean(KEY_INTERNET_INTERCOM, false)
+        _hotspotIntercom.value = p.getBoolean(KEY_HOTSPOT_INTERCOM, false)
         _audioMode.value = AudioQualityMode.fromKey(p.getString(KEY_AUDIO_MODE, null))
     }
 
@@ -113,6 +119,11 @@ object RiderProfile {
     fun setInternetIntercom(on: Boolean) {
         prefs?.edit()?.putBoolean(KEY_INTERNET_INTERCOM, on)?.apply()
         _internetIntercom.value = on
+    }
+
+    fun setHotspotIntercom(on: Boolean) {
+        prefs?.edit()?.putBoolean(KEY_HOTSPOT_INTERCOM, on)?.apply()
+        _hotspotIntercom.value = on
     }
 
     fun setAudioMode(mode: AudioQualityMode) {

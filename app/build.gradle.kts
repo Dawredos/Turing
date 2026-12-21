@@ -82,4 +82,9 @@ dependencies {
 
     // WebRTC P2P (Interkom Internet serverless). Fork Android resmi dari Stream, paket tetap org.webrtc.*
     implementation("io.getstream:stream-webrtc-android:1.3.8")
+
+    // Interkom Hotspot (LAN Only): QR pairing. zxing-core membuat QR (offline); Code Scanner bawaan Google Play Services memindai
+    // tanpa izin kamera aplikasi.
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 }

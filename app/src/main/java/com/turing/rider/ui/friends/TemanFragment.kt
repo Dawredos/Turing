@@ -95,7 +95,7 @@ class TemanFragment : Fragment() {
                 }
                 combine(FriendRepository.friends, liveRiderIds(), ChatRepository.unreadCounts, ticker, AvatarCache.version) { friends, live, unread, now, _ ->
                     // Terhubung langsung lewat Nearby = P2P; lewat WebRTC/Firebase presence = Internet
-                    val source = if (IntercomStateHolder.state.value.transport == IntercomTransport.P2P) {
+                    val source = if (IntercomStateHolder.state.value.transport != IntercomTransport.INTERNET) { // P2P atau Hotspot = tautan lokal
                         FriendStatus.sourceP2p(ctx)
                     } else {
                         FriendStatus.sourceInternet(ctx)

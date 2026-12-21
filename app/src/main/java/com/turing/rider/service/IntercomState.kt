@@ -2,6 +2,8 @@ package com.turing.rider.service
 
 import com.turing.rider.audio.BoostScale
 import com.turing.rider.audio.EffectStatus
+import com.turing.rider.hotspot.HotspotPhase
+import com.turing.rider.hotspot.HotspotRole
 import com.turing.rider.p2p.Peer
 import com.turing.rider.voice.AudioQualityMode
 import com.turing.rider.voice.NetStatus
@@ -12,8 +14,11 @@ import kotlinx.coroutines.flow.update
 
 enum class IntercomStatus { OFF, STARTING, ACTIVE, STOPPING }
 
-/** P2P = Nearby Connections tanpa internet; INTERNET = WebRTC peer-to-peer (signaling Firebase, tanpa server relay). */
-enum class IntercomTransport { P2P, INTERNET }
+/**
+ * P2P = Nearby Connections tanpa internet; INTERNET = WebRTC peer-to-peer (signaling Firebase, tanpa server relay);
+ * HOTSPOT = Wi-Fi hotspot lokal (LAN Only): Host membuat room + hotspot, klien scan QR. Tanpa internet/Firebase/STUN/TURN.
+ */
+enum class IntercomTransport { P2P, INTERNET, HOTSPOT }
 
 data class IntercomState(
     val status: IntercomStatus = IntercomStatus.OFF,
@@ -33,7 +38,17 @@ data class IntercomState(
     val boostPercent: Int = BoostScale.DEFAULT_PERCENT,
     val effects: EffectStatus = EffectStatus(),
     /** Pesan galat sekali tampil; UI memanggil [IntercomStateHolder.clearError] setelah menampilkannya. */
-    val error: String? = null
+    val error: String? = null,
+    // ---- Mode Hotspot (LAN Only); hanya bermakna saat transport == HOTSPOT ----
+    val hotspotRole: HotspotRole = HotspotRole.HOST,
+    val hotspotPhase: HotspotPhase = HotspotPhase.IDLE,
+    /** Penjelasan fase (mis. alasan gagal). */
+    val hotspotDetail: String? = null,
+    /** Host: teks QR pairing (jaringan + Room ID + endpoint + token sementara). */
+    val hotspotQr: String? = null,
+    val hotspotSsid: String? = null,
+    val hotspotRoom: String? = null,
+    val hotspotQrExpiresAtMs: Long = 0L
 )
 
 /**
@@ -54,6 +69,8 @@ object IntercomStateHolder {
         if (status == IntercomStatus.OFF) copy(transport = transport) else this
     }
     fun setAudioMode(mode: AudioQualityMode) = update { copy(audioMode = mode) }
+    /** Hanya berlaku saat interkom mati. */
+    fun setHotspotRole(role: HotspotRole) = update { if (status == IntercomStatus.OFF) copy(hotspotRole = role) else this }
     fun setError(message: String) = update { copy(error = message) }
     fun clearError() = update { copy(error = null) }
 
@@ -61,7 +78,7 @@ object IntercomStateHolder {
     fun reset() = update {
         IntercomState(
             muted = muted, boostPercent = boostPercent, transport = transport,
-            audioMode = audioMode, error = error
+            audioMode = audioMode, error = error, hotspotRole = hotspotRole
         )
     }
 }

@@ -697,4 +697,30 @@
     <string name="hist_summary">%1$d perjalanan • %2$s km</string>
     <string name="hist_empty">Tidak ada perjalanan pada rentang ini.</string>
     <string name="profile_all_trips">Lihat semua riwayat dan filter tanggal</string>
+
+    <!-- ===== Interkom Hotspot (LAN Only) ===== -->
+    <string name="hotspot_mode_title">Mode Hotspot (LAN Only)</string>
+    <string name="hotspot_mode_desc">Interkom lewat hotspot Wi-Fi sendiri: tanpa internet, tanpa kuota</string>
+    <string name="hotspot_top_hint">Internet mati = memakai Hotspot (LAN Only), bukan P2P</string>
+    <string name="hotspot_btn_host">Buat Room (Host)</string>
+    <string name="hotspot_btn_scan">Gabung (Scan QR)</string>
+    <string name="hotspot_btn_refresh">Perbarui QR</string>
+    <string name="hotspot_qr_desc">Kode QR untuk bergabung ke room Hotspot</string>
+    <string name="hotspot_info_fmt">Jaringan: %1$s\nRoom ID: %2$s\nRider lain: pilih Gabung (Scan QR) lalu pindai kode ini.</string>
+    <string name="hotspot_status_starting_ap">Menyalakan hotspot…</string>
+    <string name="hotspot_status_waiting">Hotspot aktif. Menunggu rider memindai QR.</string>
+    <string name="hotspot_status_joining_wifi">Menyambung ke Wi-Fi Host. Setujui dialog koneksi Wi-Fi bila muncul.</string>
+    <string name="hotspot_status_connecting">Bergabung ke room Host…</string>
+    <string name="hotspot_status_connected_host">Room aktif: %1$d rider tersambung.</string>
+    <string name="hotspot_status_connected_client">Tersambung ke room Host.</string>
+    <string name="hotspot_status_reconnecting">Koneksi terputus, mencoba tersambung kembali…</string>
+    <string name="hotspot_status_failed">Gagal: %1$s</string>
+    <string name="hotspot_err_no_qr">Pindai QR Host terlebih dahulu.</string>
+    <string name="hotspot_scan_invalid">QR ini bukan kode Hotspot MyTuring.</string>
+    <string name="hotspot_scan_unavailable">Pemindai QR tidak tersedia di perangkat ini. Tempel kode Hotspot secara manual.</string>
+    <string name="hotspot_paste_title">Tempel kode Hotspot</string>
+    <string name="hotspot_paste_hint">turinghs://join?…</string>
+    <string name="hotspot_paste_confirm">Gabung</string>
+    <string name="hotspot_notif_waiting">Hotspot aktif, menunggu rider bergabung</string>
+    <string name="hotspot_notif_joining">Menyambung ke hotspot Host…</string>
 </resources>
