@@ -21,6 +21,7 @@ import org.webrtc.RtpTransceiver
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
 import org.webrtc.audio.JavaAudioDeviceModule
+import com.turing.rider.audio.AudioRouting
 import java.nio.ByteBuffer
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
@@ -155,6 +156,8 @@ class WebRtcIntercomManager(
     private var stopped = false
     private var factory: PeerConnectionFactory? = null
     private var adm: JavaAudioDeviceModule? = null
+    private var routing: WebRtcRouting? = null
+    private val routeListener: () -> Unit = { post { routing?.let { AudioRouting.applyTo(it) } } }
     private var audioSource: AudioSource? = null
     private var localTrack: AudioTrack? = null
     private var clockReady = false
@@ -292,6 +295,14 @@ class WebRtcIntercomManager(
             val f = PeerConnectionFactory.builder().setAudioDeviceModule(module).createPeerConnectionFactory()
             factory = f
 
+            // Routing Input/Output Device (Phone/Kabel/Bluetooth) yang sama dengan Nearby & Hotspot
+            AudioRouting.init(appContext)
+            val r = WebRtcRouting(module)
+            routing = r
+            AudioRouting.setIntercomActive(true)
+            AudioRouting.applyTo(r)
+            AudioRouting.addListener(routeListener)
+
             val constraints = MediaConstraints().apply {
                 mandatory.add(MediaConstraints.KeyValuePair("googEchoCancellation", "true"))
                 mandatory.add(MediaConstraints.KeyValuePair("googNoiseSuppression", "true"))
@@ -323,6 +334,8 @@ class WebRtcIntercomManager(
         exec.scheduleWithFixedDelay(
             { guarded { pollStats() } }, WebRtcConfig.STATS_MS, WebRtcConfig.STATS_MS, TimeUnit.MILLISECONDS
         )
+        // AudioTrack WebRTC dibuat ulang tiap playout mulai lagi: terapkan ulang output pilihan pengguna
+        exec.scheduleWithFixedDelay({ guarded { routing?.reapplyIfTrackChanged() } }, 1, 1, TimeUnit.SECONDS)
     }
 
     private fun doStop() {
@@ -333,6 +346,9 @@ class WebRtcIntercomManager(
         links.keys.toList().forEach { closeLink(it, notify = false) }
         links.clear()
         presence.clear()
+        AudioRouting.removeListener(routeListener)
+        AudioRouting.setIntercomActive(false) // tutup link Bluetooth SCO bila dibuka
+        routing = null
         try { localTrack?.dispose() } catch (_: Throwable) { }
         try { audioSource?.dispose() } catch (_: Throwable) { }
         try { factory?.dispose() } catch (_: Throwable) { }

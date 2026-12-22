@@ -723,4 +723,28 @@
     <string name="hotspot_paste_confirm">Gabung</string>
     <string name="hotspot_notif_waiting">Hotspot aktif, menunggu rider bergabung</string>
     <string name="hotspot_notif_joining">Menyambung ke hotspot Host…</string>
+
+    <!-- ===== Input / Output Device ===== -->
+    <string name="route_input_title">Input Device (Mikrofon)</string>
+    <string name="route_output_title">Output Device (Speaker)</string>
+    <string name="route_in_phone">Phone Mic</string>
+    <string name="route_in_wired">Wired Mic</string>
+    <string name="route_in_bt">Bluetooth Mic</string>
+    <string name="route_out_phone">Phone Speaker</string>
+    <string name="route_out_wired">Wired Output</string>
+    <string name="route_out_bt">Bluetooth Output</string>
+    <string name="route_status_builtin">Bawaan HP</string>
+    <string name="route_status_connected">Terhubung</string>
+    <string name="route_status_active">Aktif</string>
+    <string name="route_status_unavailable">Tidak tersedia</string>
+    <string name="route_status_no_permission">Tidak tersedia: izin Bluetooth diperlukan</string>
+    <string name="route_fallback_fmt">%1$s terputus. Sementara memakai Phone; otomatis kembali saat tersambung lagi.</string>
+    <string name="route_bt_mic_note">Mikrofon Bluetooth memakai profil headset (kualitas suara mode panggilan).</string>
+    <string name="route_status_failed">Gagal tersambung. Pilih ulang untuk mencoba lagi.</string>
+    <string name="route_fallback_failed_fmt">%1$s gagal tersambung. Memakai Phone; pilih ulang untuk mencoba lagi.</string>
+    <string name="route_sco_connecting">Menghubungkan mikrofon Bluetooth…</string>
+    <string name="route_input_mismatch">Android belum memakai mikrofon yang dipilih. Mencoba lagi…</string>
+    <string name="route_output_mismatch">Android belum memakai output yang dipilih. Mencoba lagi…</string>
+    <string name="route_output_unsupported">Output Interkom Internet tidak bisa diatur di perangkat ini; mengikuti sistem.</string>
+    <string name="route_actual_fmt">Dipakai sistem: %1$s</string>
 </resources>

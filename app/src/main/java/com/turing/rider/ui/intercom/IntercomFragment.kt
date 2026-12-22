@@ -29,7 +29,13 @@ import com.google.android.material.slider.Slider
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.turing.rider.R
+import com.turing.rider.audio.AudioRouting
 import com.turing.rider.audio.BoostScale
+import com.turing.rider.audio.RouteKind
+import com.turing.rider.audio.ScoPhase
+import com.turing.rider.audio.RouteOption
+import com.turing.rider.audio.RoutingState
+import com.turing.rider.audio.Unavailable
 import com.turing.rider.databinding.FragmentIntercomBinding
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
@@ -160,6 +166,8 @@ class IntercomFragment : Fragment() {
             IntercomStateHolder.setTransport(if (isChecked) IntercomTransport.INTERNET else IntercomTransport.P2P)
         }
         setupHotspot()
+        AudioRouting.init(requireContext())
+        AudioRouting.refresh()
         // Ganti/buat kode saat Interkom Internet aktif -> sambung ulang ke ruang baru
         binding.btnIntercomRoom.setOnClickListener {
             RoomCodeDialog.show(requireContext()) { IntercomService.retryNet(requireContext()) }
@@ -203,6 +211,7 @@ class IntercomFragment : Fragment() {
                 launch { MusicStateHolder.state.collect { renderMusic(it) } }
                 launch { MusicPlaylists.lists.collect { renderPlaylists() } }
                 launch { MusicShare.status.collect { renderShare(it) } }
+                launch { AudioRouting.state.collect { renderRouting(it) } }
                 launch {
                     RiderProfile.room.collect {
                         binding.btnIntercomRoom.text = getString(R.string.radar_room_button, RiderProfile.formatRoom(it))
@@ -318,6 +327,82 @@ class IntercomFragment : Fragment() {
             b.tvHotspotInfo.text = getString(
                 R.string.hotspot_info_fmt, s.hotspotSsid.orEmpty(), RiderProfile.formatRoom(s.hotspotRoom.orEmpty())
             )
+        }
+    }
+
+    // ---------------------------------------------------------------- Input / Output Device
+
+    private fun renderRouting(st: RoutingState) {
+        val b = _binding ?: return
+        fillRoutes(b.llRouteInput, st.inputs, input = true)
+        fillRoutes(b.llRouteOutput, st.outputs, input = false)
+
+        val inFailed = st.inputs.firstOrNull { it.kind == st.inputFallbackFrom }?.unavailable == Unavailable.FAILED
+        val inLines = listOfNotNull(
+            st.inputFallbackFrom?.let {
+                getString(if (inFailed) R.string.route_fallback_failed_fmt else R.string.route_fallback_fmt, routeTitle(it, true))
+            },
+            getString(R.string.route_sco_connecting).takeIf { st.scoPhase == ScoPhase.CONNECTING },
+            getString(R.string.route_bt_mic_note).takeIf { st.scoActive && st.inputFallbackFrom == null },
+            getString(R.string.route_input_mismatch).takeIf { st.inputMismatch },
+            st.routedInput?.let { getString(R.string.route_actual_fmt, it) }
+        )
+        b.tvRouteInputNote.text = inLines.joinToString("\n")
+        b.tvRouteInputNote.isVisible = inLines.isNotEmpty()
+
+        val outLines = listOfNotNull(
+            st.outputFallbackFrom?.let { getString(R.string.route_fallback_fmt, routeTitle(it, false)) },
+            getString(R.string.route_output_unsupported).takeIf { st.outputRoutingUnsupported },
+            getString(R.string.route_output_mismatch).takeIf { st.outputMismatch },
+            st.routedOutput?.let { getString(R.string.route_actual_fmt, it) }
+        )
+        b.tvRouteOutputNote.text = outLines.joinToString("\n")
+        b.tvRouteOutputNote.isVisible = outLines.isNotEmpty()
+    }
+
+    private fun routeTitle(k: RouteKind, input: Boolean): String = getString(
+        when (k) {
+            RouteKind.PHONE -> if (input) R.string.route_in_phone else R.string.route_out_phone
+            RouteKind.WIRED -> if (input) R.string.route_in_wired else R.string.route_out_wired
+            RouteKind.BLUETOOTH -> if (input) R.string.route_in_bt else R.string.route_out_bt
+        }
+    )
+
+    private fun fillRoutes(container: ViewGroup, options: List<RouteOption>, input: Boolean) {
+        container.removeAllViews()
+        val inflater = LayoutInflater.from(container.context)
+        for (o in options) {
+            val row = inflater.inflate(R.layout.item_audio_route, container, false)
+            row.findViewById<android.widget.ImageView>(R.id.ivRouteIcon).setImageResource(
+                when (o.kind) {
+                    RouteKind.PHONE -> R.drawable.ic_route_phone
+                    RouteKind.WIRED -> R.drawable.ic_route_wired
+                    RouteKind.BLUETOOTH -> R.drawable.ic_route_bluetooth
+                }
+            )
+            row.findViewById<android.widget.TextView>(R.id.tvRouteTitle).text = routeTitle(o.kind, input)
+            val status = when {
+                o.unavailable == Unavailable.NO_PERMISSION -> getString(R.string.route_status_no_permission)
+                o.unavailable == Unavailable.FAILED -> getString(R.string.route_status_failed)
+                !o.available -> getString(R.string.route_status_unavailable)
+                else -> {
+                    val dev = o.deviceName ?: if (o.kind == RouteKind.PHONE) getString(R.string.route_status_builtin) else null
+                    listOfNotNull(
+                        dev, getString(R.string.route_status_connected).takeIf { o.kind != RouteKind.PHONE },
+                        getString(R.string.route_status_active).takeIf { o.selected }
+                    ).joinToString(" \u00B7 ")
+                }
+            }
+            row.findViewById<android.widget.TextView>(R.id.tvRouteStatus).text = status
+            row.findViewById<android.widget.RadioButton>(R.id.rbRoute).isChecked = o.selected
+            row.isEnabled = o.available
+            row.alpha = if (o.available) 1f else 0.45f
+            if (o.available) {
+                row.setOnClickListener {
+                    if (input) AudioRouting.chooseInput(o.kind) else AudioRouting.chooseOutput(o.kind)
+                }
+            }
+            container.addView(row)
         }
     }
 

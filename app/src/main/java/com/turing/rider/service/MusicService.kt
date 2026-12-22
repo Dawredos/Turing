@@ -12,6 +12,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
@@ -20,6 +21,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.turing.rider.MainActivity
 import com.turing.rider.R
+import com.turing.rider.audio.AudioRouting
 import com.turing.rider.music.MusicShare
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -86,10 +88,21 @@ class MusicService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /** Pilihan Output Device juga berlaku untuk musik (MediaPlayer.setPreferredDevice, Android 9+). */
+    private val routeListener: () -> Unit = { player?.let { applyMusicRoute(it) } }
+
+    private fun applyMusicRoute(mp: MediaPlayer) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try { mp.setPreferredDevice(AudioRouting.musicOutputDevice()) } catch (_: RuntimeException) { }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         createChannel()
+        AudioRouting.init(this)
+        AudioRouting.addListener(routeListener)
 
         // Target ducking: turun jika ada suara masuk DAN fitur ducking aktif
         scope.launch {
@@ -188,6 +201,7 @@ class MusicService : Service() {
     }
 
     override fun onDestroy() {
+        AudioRouting.removeListener(routeListener)
         scope.cancel()
         releasePlayer()
         abandonFocus()
@@ -212,6 +226,7 @@ class MusicService : Service() {
         val mp = MediaPlayer()
         try {
             mp.setAudioAttributes(audioAttributes)
+            applyMusicRoute(mp)
             mp.setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
             mp.setDataSource(applicationContext, Uri.parse(queue[index].uri))
             mp.setVolume(duckFactor, duckFactor)

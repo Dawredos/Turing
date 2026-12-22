@@ -103,6 +103,11 @@ class AudioEngine(
             track = trk
             attachEffects(rec, trk)
             requestFocus()
+            // Routing perangkat pilihan pengguna (Phone/Kabel/Bluetooth). Tanpa pilihan eksplisit = ikut sistem.
+            AudioRouting.init(appContext)
+            AudioRouting.setIntercomActive(true)
+            AudioRouting.applyToStreams(rec, trk)
+            AudioRouting.addListener(routeListener)
 
             rec.startRecording()
             if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
@@ -155,6 +160,14 @@ class AudioEngine(
     }
 
     fun getBoostPercent(): Int = boostPercent
+
+    private val routeListener: () -> Unit = { applyRouting() }
+
+    /** Terapkan ulang routing input/output (perangkat dicolok/dicabut, BT tersambung/putus, atau pilihan pengguna berubah). */
+    @Synchronized
+    fun applyRouting() {
+        if (running) AudioRouting.applyToStreams(record, track)
+    }
 
     /** Masukkan audio dari rider [peerId] (PCM 16-bit LE mono 16 kHz, kelipatan 640 byte). */
     fun playFrame(peerId: String, pcm: ByteArray) {
@@ -276,6 +289,8 @@ class AudioEngine(
     }
 
     private fun releaseAll() {
+        AudioRouting.removeListener(routeListener)
+        AudioRouting.setIntercomActive(false) // tutup link mikrofon Bluetooth bila dibuka
         echoCanceler?.release(); echoCanceler = null
         noiseSuppressor?.release(); noiseSuppressor = null
         loudness?.release(); loudness = null
