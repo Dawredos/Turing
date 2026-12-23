@@ -38,6 +38,8 @@ internal object HsProto {
     const val T_LOCATION: Byte = 11   // c->s: [data]           s->c: [str asal][data]
     const val T_CHAT: Byte = 12       // c->s: [str tujuan][data]  s->c: [str asal][data]
     const val T_MUSIC: Byte = 13      // c->s: [str tujuan][data]  s->c: [str asal][data]
+    const val T_QUALITY: Byte = 14    // s->c: [u16 jumlah]{[str id][u16 rttMs; 0xFFFF = belum terukur]} RTT Host<->tiap klien
+    const val T_STATUS: Byte = 15     // c->s: [u8 baterai%][u8 mengisi]   s->c: [str asal][u8 baterai%][u8 mengisi]
 
     const val MODE_TOKEN = 0
     const val MODE_RESUME = 1

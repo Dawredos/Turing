@@ -18,7 +18,12 @@ import com.turing.rider.MainActivity
 import com.turing.rider.R
 import com.turing.rider.audio.AudioEngine
 import com.turing.rider.audio.EffectStatus
+import com.turing.rider.awareness.AwarenessCoordinator
+import com.turing.rider.awareness.BatteryInfo
+import com.turing.rider.awareness.FriendPos
+import com.turing.rider.awareness.PeerQuality
 import com.turing.rider.hotspot.HotspotIntercom
+import com.turing.rider.location.LocationHub
 import com.turing.rider.hotspot.HotspotPhase
 import com.turing.rider.hotspot.HotspotRole
 import com.turing.rider.hotspot.HotspotSession
@@ -66,6 +71,7 @@ class IntercomService : Service() {
     private lateinit var engine: AudioEngine
     private lateinit var nearby: NearbyIntercom
     private lateinit var hotspot: HotspotIntercom
+    private lateinit var awareness: AwarenessCoordinator
     @Volatile private var webrtc: WebRtcIntercomManager? = null
     private var wakeLock: PowerManager.WakeLock? = null
 
@@ -134,7 +140,13 @@ class IntercomService : Service() {
                 known = now
                 IntercomStateHolder.update { copy(peers = peers) }
                 MusicShare.onPeersChanged()
+                awareness.onPeers(peers.associate { it.id to it.name })
             }
+
+            override fun onPeerRtt(peerId: String, rttMs: Long) = awareness.onRtt(peerId, rttMs)
+
+            override fun onPeerStatus(peerId: String, batteryPct: Int, charging: Boolean) =
+                awareness.onStatus(peerId, batteryPct, charging)
 
             override fun onMusicPacket(peerId: String, packet: ByteArray) = MusicShare.onPacket(peerId, packet)
 
@@ -152,6 +164,7 @@ class IntercomService : Service() {
         })
 
         hotspot = HotspotIntercom(this, hotspotCallback(), hotspotEvents())
+        awareness = AwarenessCoordinator(this, awarenessHost())
 
         observeState()
     }
@@ -172,6 +185,7 @@ class IntercomService : Service() {
         // Jaring pengaman jika sistem menghancurkan service tanpa lewat shutdown().
         RadarHub.setSender(null)
         ChatRepository.nearbySend = null
+        awareness.stop()
         MusicShare.detach()
         if (!stopping) {
             webrtc?.stop()
@@ -239,6 +253,7 @@ class IntercomService : Service() {
                 }
             }
             IntercomStateHolder.update { copy(status = IntercomStatus.ACTIVE) }
+            awareness.start() // pengumuman suara, peringatan jarak, kualitas koneksi + baterai rider
         }
     }
 
@@ -248,6 +263,7 @@ class IntercomService : Service() {
         IntercomStateHolder.update { copy(status = IntercomStatus.STOPPING) }
         RadarHub.setSender(null)
         ChatRepository.nearbySend = null
+        awareness.stop()
         MusicShare.detach() // hentikan sesi bareng, hapus file sementara
         webrtc?.stop()
         webrtc = null
@@ -291,7 +307,15 @@ class IntercomService : Service() {
                     peers.forEach { if (it.riderId.isNotBlank()) FriendRepository.onPaired(it.riderId, it.name) }
                     IntercomStateHolder.update { copy(peers = peers) }
                     MusicShare.onPeersChanged()
+                    awareness.onPeers(peers.associate { it.id to it.name })
                 }
+
+                override fun onPeerQuality(qualities: Map<String, PeerQuality>) = awareness.onQualities(qualities)
+
+                override fun onPeerStatus(peerId: String, batteryPct: Int, charging: Boolean) =
+                    awareness.onStatus(peerId, batteryPct, charging)
+
+                override fun onStatusChannelOpen() = awareness.resendStatus()
 
                 override fun onMusicPacket(peerId: String, data: ByteArray) = MusicShare.onPacket(peerId, data)
 
@@ -370,6 +394,32 @@ class IntercomService : Service() {
         return true
     }
 
+    /** Jembatan AwarenessCoordinator -> transport aktif, radar, dan state UI. */
+    private fun awarenessHost() = object : AwarenessCoordinator.Host {
+        override fun sendOwnStatus(batteryPct: Int, charging: Boolean) {
+            when (IntercomStateHolder.state.value.transport) {
+                IntercomTransport.P2P -> nearby.broadcastStatus(batteryPct, charging)
+                IntercomTransport.HOTSPOT -> hotspot.broadcastStatus(batteryPct, charging)
+                IntercomTransport.INTERNET -> webrtc?.sendStatus(batteryPct, charging)
+            }
+        }
+
+        override fun ownLocation(): Pair<Double, Double>? =
+            LocationHub.state.value.radarFix?.let { it.latitude to it.longitude }
+
+        override fun friends(): List<FriendPos> =
+            (RadarHub.offlineFriends.value.values + RadarHub.internetFriends.value)
+                .map { FriendPos(it.id, it.name, it.lat, it.lon, it.updatedAt) }
+
+        override fun publishQuality(map: Map<String, PeerQuality>) {
+            IntercomStateHolder.update { copy(peerQuality = map) }
+        }
+
+        override fun publishBattery(map: Map<String, BatteryInfo>) {
+            IntercomStateHolder.update { copy(peerBattery = map) }
+        }
+    }
+
     private fun hotspotEvents() = object : HotspotIntercom.Events {
         override fun onPhase(phase: HotspotPhase, detail: String?) {
             IntercomStateHolder.update { copy(hotspotPhase = phase, hotspotDetail = detail) }
@@ -403,7 +453,13 @@ class IntercomService : Service() {
             known = now
             IntercomStateHolder.update { copy(peers = list) }
             MusicShare.onPeersChanged()
+            awareness.onPeers(list.associate { it.id to it.name })
         }
+
+        override fun onPeerRtts(rtts: Map<String, Int>) = awareness.onRtts(rtts)
+
+        override fun onPeerStatus(peerId: String, batteryPct: Int, charging: Boolean) =
+            awareness.onStatus(peerId, batteryPct, charging)
 
         override fun onAudioReceived(peerId: String, pcm: ByteArray) = engine.playFrame(peerId, pcm)
 

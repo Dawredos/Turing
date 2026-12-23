@@ -38,6 +38,9 @@ class HotspotIntercom(
         fun onChatReceived(peerId: String, json: ByteArray)
         fun onMusicPacket(peerId: String, packet: ByteArray)
         fun onError(message: String)
+        /** RTT jalur audio ke tiap rider (ms): Host = RTT Host<->klien; klien = RTT sendiri ke Host (+ RTT rider itu ke Host). */
+        fun onPeerRtts(rtts: Map<String, Int>) {}
+        fun onPeerStatus(peerId: String, batteryPct: Int, charging: Boolean) {}
     }
 
     interface Events {
@@ -146,6 +149,8 @@ class HotspotIntercom(
         override fun onLocation(srcId: String, data: ByteArray) { decodeFix(data)?.let { cb.onLocationReceived(srcId, it) } }
         override fun onChat(srcId: String, data: ByteArray) = cb.onChatReceived(srcId, data)
         override fun onMusic(srcId: String, data: ByteArray) = cb.onMusicPacket(srcId, data)
+        override fun onStatus(srcId: String, batteryPct: Int, charging: Boolean) = cb.onPeerStatus(srcId, batteryPct, charging)
+        override fun onRtts(rtts: Map<String, Int>) = cb.onPeerRtts(rtts)
     }
 
     // ---------------------------------------------------------------- Klien
@@ -203,6 +208,17 @@ class HotspotIntercom(
         override fun onLocation(srcId: String, data: ByteArray) { decodeFix(data)?.let { cb.onLocationReceived(srcId, it) } }
         override fun onChat(srcId: String, data: ByteArray) = cb.onChatReceived(srcId, data)
         override fun onMusic(srcId: String, data: ByteArray) = cb.onMusicPacket(srcId, data)
+        override fun onStatus(srcId: String, batteryPct: Int, charging: Boolean) = cb.onPeerStatus(srcId, batteryPct, charging)
+        override fun onPeerRtts(rtts: Map<String, Int>) {
+            val c = client ?: return
+            val mine = c.rttMs
+            if (mine < 0) return
+            val out = HashMap<String, Int>()
+            if (c.hostId.isNotEmpty()) out[c.hostId] = mine.toInt()
+            // audio rider lain mengalir klien -> Host -> rider itu: dua lompatan
+            for ((id, r) in rtts) out[id] = (mine + r).toInt()
+            cb.onPeerRtts(out)
+        }
     }
 
     // ---------------------------------------------------------------- umum
@@ -246,6 +262,12 @@ class HotspotIntercom(
     fun sendChat(riderId: String, json: ByteArray): Boolean {
         val s = server
         return if (s != null) s.sendChat(riderId, json) else client?.sendChat(riderId, json) ?: false
+    }
+
+    /** Kirim status baterai kita ke semua rider (aman dipanggil saat belum tersambung: diabaikan). */
+    fun broadcastStatus(batteryPct: Int, charging: Boolean) {
+        val s = server
+        if (s != null) s.sendStatus(batteryPct, charging) else client?.sendStatus(batteryPct, charging)
     }
 
     fun sendMusic(peerId: String, packet: ByteArray): Boolean {

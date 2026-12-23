@@ -68,6 +68,10 @@ class NearbyIntercom(
         fun onChatReceived(peerId: String, json: ByteArray) {}
         /** Paket "Dengar bareng" (perintah + potongan file lagu). Dipanggil dari thread IO. */
         fun onMusicPacket(peerId: String, packet: ByteArray) {}
+        /** RTT (ms, sudah dihaluskan) ke rider langsung, diukur tiap ±3 dtk lewat ping aplikasi. */
+        fun onPeerRtt(peerId: String, rttMs: Long) {}
+        /** Status baterai rider lain. */
+        fun onPeerStatus(peerId: String, batteryPct: Int, charging: Boolean) {}
     }
 
     private class Inbound(val endpointId: String, val bytes: ByteArray)
@@ -116,6 +120,30 @@ class NearbyIntercom(
         startInboundWorkers()
         startAdvertising()
         startDiscovery()
+        handler.postDelayed(pingRunnable, PING_MS)
+    }
+
+    // ---- kualitas koneksi: ping/pong aplikasi (tipe paket baru; versi lama mengabaikan tipe yang tidak dikenal) ----
+    private val rttEma = ConcurrentHashMap<String, Long>()
+
+    private val pingRunnable = object : Runnable {
+        override fun run() {
+            if (!active) return
+            val ids = connectedIds
+            if (ids.isNotEmpty()) {
+                val buf = ByteBuffer.allocate(9).put(TYPE_PING).putLong(System.nanoTime()).array()
+                for (id in ids) client.sendPayload(id, Payload.fromBytes(buf))
+            }
+            handler.postDelayed(this, PING_MS)
+        }
+    }
+
+    /** Kirim status baterai kita ke semua rider terhubung. */
+    fun broadcastStatus(batteryPct: Int, charging: Boolean) {
+        val ids = connectedIds
+        if (ids.isEmpty()) return
+        val buf = byteArrayOf(TYPE_STATUS, batteryPct.coerceIn(0, 100).toByte(), if (charging) 1 else 0)
+        for (id in ids) client.sendPayload(id, Payload.fromBytes(buf))
     }
 
     /** Hentikan iklan, pencarian, dan putuskan semua koneksi P2P. */
@@ -132,6 +160,7 @@ class NearbyIntercom(
         pending.clear()
         fallbackDue.clear()
         connected.clear()
+        rttEma.clear()
         connectedIds = emptyList()
         peerSnapshot = emptyList()
         callback.onPeersChanged(emptyList())
@@ -250,6 +279,20 @@ class NearbyIntercom(
     private fun handleControl(endpointId: String, bytes: ByteArray) {
         when (bytes[0]) {
             TYPE_CHAT -> callback.onChatReceived(endpointId, bytes.copyOfRange(1, bytes.size))
+            TYPE_PING -> if (bytes.size >= 9) {
+                bytes[0] = TYPE_PONG // gema: waktu kirim milik si pengirim dikembalikan apa adanya
+                client.sendPayload(endpointId, Payload.fromBytes(bytes))
+            }
+            TYPE_PONG -> if (bytes.size >= 9) {
+                val raw = (System.nanoTime() - ByteBuffer.wrap(bytes, 1, 8).long) / 1_000_000
+                val prev = rttEma[endpointId]
+                val sm = if (prev == null) raw else (prev * 7 + raw * 3) / 10
+                rttEma[endpointId] = sm
+                callback.onPeerRtt(endpointId, sm)
+            }
+            TYPE_STATUS -> if (bytes.size >= 3) {
+                callback.onPeerStatus(endpointId, (bytes[1].toInt() and 0xFF).coerceIn(0, 100), bytes[2].toInt() != 0)
+            }
             TYPE_MUSIC -> if (bytes.size > 1) callback.onMusicPacket(endpointId, bytes.copyOfRange(1, bytes.size))
             TYPE_LOCATION, TYPE_LOCATION_SOS -> if (bytes.size >= LOCATION_FIXED_SIZE) {
                 val bb = ByteBuffer.wrap(bytes, 1, bytes.size - 1)
@@ -403,6 +446,7 @@ class NearbyIntercom(
         override fun onDisconnected(endpointId: String) {
             pending -= endpointId
             musicInflight.entries.removeIf { it.value.endpointId == endpointId }
+            rttEma.remove(endpointId)
             if (connected.remove(endpointId) != null) publishPeers()
             // Sisa audio/payload dibuang hanya bila tidak ada rider lain: kalau masih ada, membersihkan antrean
             // akan memotong suara rider yang tetap terhubung.
@@ -474,6 +518,10 @@ class NearbyIntercom(
         const val TYPE_AUDIO: Byte = 1
         const val TYPE_LOCATION: Byte = 2
         const val TYPE_CHAT: Byte = 4
+        const val TYPE_PING: Byte = 6
+        const val TYPE_PONG: Byte = 7
+        const val TYPE_STATUS: Byte = 8
+        const val PING_MS = 3_000L
         const val TYPE_MUSIC: Byte = 5 // paket "Dengar bareng": perintah putar + potongan file lagu
         const val MUSIC_STALE_MS = 2_000L
         const val TYPE_LOCATION_SOS: Byte = 3 // layout sama dengan TYPE_LOCATION

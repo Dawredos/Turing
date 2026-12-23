@@ -2,6 +2,8 @@ package com.turing.rider.service
 
 import com.turing.rider.audio.BoostScale
 import com.turing.rider.audio.EffectStatus
+import com.turing.rider.awareness.BatteryInfo
+import com.turing.rider.awareness.PeerQuality
 import com.turing.rider.hotspot.HotspotPhase
 import com.turing.rider.hotspot.HotspotRole
 import com.turing.rider.p2p.Peer
@@ -48,7 +50,10 @@ data class IntercomState(
     val hotspotQr: String? = null,
     val hotspotSsid: String? = null,
     val hotspotRoom: String? = null,
-    val hotspotQrExpiresAtMs: Long = 0L
+    val hotspotQrExpiresAtMs: Long = 0L,
+    // ---- Kualitas koneksi + baterai per rider (kunci = Peer.id) ----
+    val peerQuality: Map<String, PeerQuality> = emptyMap(),
+    val peerBattery: Map<String, BatteryInfo> = emptyMap()
 )
 
 /**

@@ -1,6 +1,13 @@
 package com.turing.rider.ui.intercom
 
+import android.graphics.Color
 import android.text.InputType
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import com.turing.rider.awareness.Announcer
+import com.turing.rider.awareness.AwarenessPrefs
+import com.turing.rider.awareness.QualityLevel
 import android.widget.EditText
 import android.widget.FrameLayout
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -166,6 +173,7 @@ class IntercomFragment : Fragment() {
             IntercomStateHolder.setTransport(if (isChecked) IntercomTransport.INTERNET else IntercomTransport.P2P)
         }
         setupHotspot()
+        setupAwareness()
         AudioRouting.init(requireContext())
         AudioRouting.refresh()
         // Ganti/buat kode saat Interkom Internet aktif -> sambung ulang ke ruang baru
@@ -328,6 +336,66 @@ class IntercomFragment : Fragment() {
                 R.string.hotspot_info_fmt, s.hotspotSsid.orEmpty(), RiderProfile.formatRoom(s.hotspotRoom.orEmpty())
             )
         }
+    }
+
+    // ---------------------------------------------------------------- Pengumuman, kualitas koneksi
+
+    private fun setupAwareness() {
+        val ctx = requireContext()
+        AwarenessPrefs.init(ctx)
+        binding.switchAnnounceJoin.isChecked = AwarenessPrefs.joinLeave.value
+        binding.switchAnnounceBattery.isChecked = AwarenessPrefs.battery.value
+        binding.switchAnnounceDistance.isChecked = AwarenessPrefs.distance.value
+        binding.sliderAnnounceDistance.value = AwarenessPrefs.distanceM.value.toFloat()
+        binding.tvAnnounceDistance.text = getString(R.string.announce_distance_fmt, AwarenessPrefs.distanceM.value)
+        binding.sliderAnnounceDistance.isEnabled = AwarenessPrefs.distance.value
+        binding.switchAnnounceJoin.setOnCheckedChangeListener { _, on -> AwarenessPrefs.setJoinLeave(on) }
+        binding.switchAnnounceBattery.setOnCheckedChangeListener { _, on -> AwarenessPrefs.setBattery(on) }
+        binding.switchAnnounceDistance.setOnCheckedChangeListener { _, on ->
+            AwarenessPrefs.setDistance(on)
+            binding.sliderAnnounceDistance.isEnabled = on
+        }
+        binding.sliderAnnounceDistance.addOnChangeListener { _, v, fromUser ->
+            if (fromUser) {
+                AwarenessPrefs.setDistanceM(v.toInt())
+                binding.tvAnnounceDistance.text = getString(R.string.announce_distance_fmt, v.toInt())
+            }
+        }
+        binding.btnAnnounceTest.setOnClickListener {
+            Announcer.init(ctx)
+            if (Announcer.ready) Announcer.speak(getString(R.string.announce_test_text))
+            else Toast.makeText(ctx, R.string.announce_tts_not_ready, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Satu baris per rider: titik warna kualitas jalur, nama, RTT, baterai. Sumber ukuran bergantung transport (lihat README). */
+    private fun peerListText(s: IntercomState): CharSequence {
+        val sb = SpannableStringBuilder()
+        s.peers.forEachIndexed { i, p ->
+            if (i > 0) sb.append('\n')
+            val q = s.peerQuality[p.id]
+            val color = when (q?.level) {
+                QualityLevel.GOOD -> 0xFF2E7D32.toInt()
+                QualityLevel.FAIR -> 0xFFF9A825.toInt()
+                QualityLevel.POOR -> 0xFFC62828.toInt()
+                else -> Color.GRAY
+            }
+            val start = sb.length
+            sb.append("\u25CF ")
+            sb.setSpan(ForegroundColorSpan(color), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.append(p.name)
+            val parts = ArrayList<String>(2)
+            parts += when {
+                q == null || q.level == QualityLevel.UNKNOWN -> getString(R.string.peer_quality_unknown)
+                q.rttMs == null -> getString(R.string.peer_quality_poor_silent)
+                else -> getString(R.string.peer_rtt_fmt, q.rttMs)
+            }
+            s.peerBattery[p.id]?.let {
+                parts += getString(if (it.charging) R.string.peer_battery_charging_fmt else R.string.peer_battery_fmt, it.levelPct)
+            }
+            sb.append("  \u00B7  ").append(parts.joinToString("  \u00B7  "))
+        }
+        return sb
     }
 
     // ---------------------------------------------------------------- Input / Output Device
@@ -755,7 +823,7 @@ class IntercomFragment : Fragment() {
             getString(R.string.intercom_peers_count, s.peers.size)
         }
         binding.tvPeerNames.visibility = if (s.peers.isEmpty()) View.GONE else View.VISIBLE
-        binding.tvPeerNames.text = s.peers.joinToString("\n") { it.name }
+        binding.tvPeerNames.text = peerListText(s)
 
         // Filter suara
         binding.tvEffects.text = if (s.status != IntercomStatus.ACTIVE) {

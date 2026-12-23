@@ -22,6 +22,7 @@ import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
 import org.webrtc.audio.JavaAudioDeviceModule
 import com.turing.rider.audio.AudioRouting
+import com.turing.rider.awareness.PeerQuality
 import java.nio.ByteBuffer
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
@@ -116,6 +117,12 @@ class WebRtcIntercomManager(
         fun onMusicPacket(peerId: String, data: ByteArray) {}
         /** Saluran data musik ke seorang rider terbuka atau tertutup. */
         fun onMusicChannelChanged() {}
+        /** Kualitas jalur ke tiap rider (kunci "net:<id>"), dari RTT + packet loss WebRTC, tiap siklus statistik. */
+        fun onPeerQuality(qualities: Map<String, PeerQuality>) {}
+        /** Status baterai rider lain (kunci "net:<id>"). */
+        fun onPeerStatus(peerId: String, batteryPct: Int, charging: Boolean) {}
+        /** Saluran status ke seorang rider terbuka: kirim ulang status kita. */
+        fun onStatusChannelOpen() {}
     }
 
     private data class PeerInfo(val id: String, val name: String, val session: String, val ts: Long)
@@ -135,6 +142,11 @@ class WebRtcIntercomManager(
         var everConnected = false
         var lostPackets = 0L
         var lostAtLastCheck = 0L
+        // kualitas koneksi (terpisah dari penghitung jitter di atas)
+        var qLost = 0L
+        var qRecv = 0L
+        @Volatile var rttMs = -1L
+        @Volatile var lossPct = 0f
         var disconnectedAt = 0L
         var closed = false
         var lastInEnergy = -1.0
@@ -168,6 +180,7 @@ class WebRtcIntercomManager(
     private val deferred = ArrayList<Pair<String, JSONObject>>()
     @Volatile private var lastPeers: List<Peer> = emptyList()
     private val musicChannels = ConcurrentHashMap<String, DataChannel>()
+    private val statusChannels = ConcurrentHashMap<String, DataChannel>()
     private var incomingUntil = 0L
     private var transmitUntil = 0L
     private var lastTx = false
@@ -224,6 +237,37 @@ class WebRtcIntercomManager(
                 val bytes = ByteArray(buffer.data.remaining())
                 buffer.data.get(bytes)
                 listener.onMusicPacket(key, bytes)
+            }
+        })
+    }
+
+    // ---- status ringan (baterai) lewat saluran data "status" per rider ----
+
+    /** Kirim status baterai ke semua rider yang saluran statusnya terbuka. */
+    fun sendStatus(batteryPct: Int, charging: Boolean) {
+        val bytes = byteArrayOf(STATUS_MAGIC, batteryPct.coerceIn(0, 100).toByte(), if (charging) 1 else 0)
+        for (ch in statusChannels.values) {
+            try {
+                if (ch.state() == DataChannel.State.OPEN) ch.send(DataChannel.Buffer(ByteBuffer.wrap(bytes), true))
+            } catch (_: Throwable) { }
+        }
+    }
+
+    private fun attachStatusChannel(link: Link, ch: DataChannel) {
+        statusChannels[link.peerId] = ch
+        val key = "net:${link.peerId}"
+        ch.registerObserver(object : DataChannel.Observer {
+            override fun onBufferedAmountChange(previousAmount: Long) {}
+            override fun onStateChange() {
+                if (ch.state() == DataChannel.State.OPEN) listener.onStatusChannelOpen()
+            }
+            override fun onMessage(buffer: DataChannel.Buffer) {
+                if (!buffer.binary) return
+                val b = ByteArray(buffer.data.remaining())
+                buffer.data.get(b)
+                if (b.size >= 3 && b[0] == STATUS_MAGIC) {
+                    listener.onPeerStatus(key, (b[1].toInt() and 0xFF).coerceIn(0, 100), b[2].toInt() != 0)
+                }
             }
         })
     }
@@ -634,7 +678,10 @@ class WebRtcIntercomManager(
                 val ch = channel ?: return
                 post {
                     val l = holder[0] ?: return@post
-                    if (!l.closed && l.peerId == peerId) attachMusicChannel(l, ch)
+                    if (!l.closed && l.peerId == peerId) {
+                        // Saluran "status" (baterai) dipisah dari "music"; label lain tetap diperlakukan sebagai musik seperti sebelumnya
+                        if (ch.label() == "status") attachStatusChannel(l, ch) else attachMusicChannel(l, ch)
+                    }
                 }
             }
 
@@ -668,6 +715,11 @@ class WebRtcIntercomManager(
             try { ch.close() } catch (_: Throwable) { }
             try { ch.dispose() } catch (_: Throwable) { }
         }
+        statusChannels.remove(peerId)?.let { ch ->
+            try { ch.unregisterObserver() } catch (_: Throwable) { }
+            try { ch.close() } catch (_: Throwable) { }
+            try { ch.dispose() } catch (_: Throwable) { }
+        }
         try { link.pc.close() } catch (_: Throwable) { }
         try { link.pc.dispose() } catch (_: Throwable) { }
         if (notify) notifyPeers()
@@ -680,6 +732,10 @@ class WebRtcIntercomManager(
         try {
             link.pc.createDataChannel("music", DataChannel.Init().apply { ordered = true })
                 ?.let { attachMusicChannel(link, it) }
+        } catch (_: Throwable) { }
+        try {
+            link.pc.createDataChannel("status", DataChannel.Init().apply { ordered = true })
+                ?.let { attachStatusChannel(link, it) }
         } catch (_: Throwable) { }
         link.pc.createOffer(object : SdpAdapter() {
             override fun onCreateSuccess(desc: SessionDescription?) {
@@ -806,6 +862,27 @@ class WebRtcIntercomManager(
     }
 
     /** Baca tingkat energi audio dari getStats() untuk indikator "berbicara" dan auto-ducking musik. */
+    /** RTT (detik, dari candidate-pair) dan loss per interval -> kualitas jalur ke rider ini; dipublikasikan untuk semua rider. */
+    private fun updateQuality(link: Link, rttSec: Double, lost: Long, recv: Long) {
+        if (rttSec >= 0) {
+            val raw = (rttSec * 1000).toLong()
+            link.rttMs = if (link.rttMs < 0) raw else (link.rttMs * 7 + raw * 3) / 10
+        }
+        if (lost >= 0 && recv >= 0) {
+            val dl = (lost - link.qLost).coerceAtLeast(0)
+            val dr = (recv - link.qRecv).coerceAtLeast(0)
+            if (dl + dr > 0) link.lossPct = 100f * dl / (dl + dr)
+            link.qLost = lost; link.qRecv = recv
+        }
+        val map = HashMap<String, PeerQuality>()
+        for (l in links.values) {
+            if (l.state == PeerConnection.PeerConnectionState.CONNECTED) {
+                map["net:${l.peerId}"] = PeerQuality.from(if (l.rttMs >= 0) l.rttMs else null, l.lossPct)
+            }
+        }
+        listener.onPeerQuality(map)
+    }
+
     private fun pollStats() {
         val connected = links.values.filter { it.state == PeerConnection.PeerConnectionState.CONNECTED }
         if (connected.isEmpty()) {
@@ -817,10 +894,22 @@ class WebRtcIntercomManager(
                 var inEnergy = -1.0
                 var outEnergy = -1.0
                 var lost = -1L
+                var recv = -1L
+                var rttNominated = -1.0
+                var rttAny = -1.0
                 for (s in report.statsMap.values) {
+                    if (s.type == "candidate-pair" && s.members["state"] == "succeeded") {
+                        (s.members["currentRoundTripTime"] as? Number)?.toDouble()?.let { r ->
+                            if (s.members["nominated"] == true) rttNominated = r
+                            rttAny = if (rttAny < 0) r else minOf(rttAny, r)
+                        }
+                    }
                     val kind = s.members["kind"] ?: s.members["mediaType"]
                     if (kind != "audio") continue
-                    if (s.type == "inbound-rtp") (s.members["packetsLost"] as? Number)?.let { lost = it.toLong() }
+                    if (s.type == "inbound-rtp") {
+                        (s.members["packetsLost"] as? Number)?.let { lost = it.toLong() }
+                        (s.members["packetsReceived"] as? Number)?.let { recv = it.toLong() }
+                    }
                     val energy = (s.members["totalAudioEnergy"] as? Number)?.toDouble() ?: continue
                     when (s.type) {
                         "inbound-rtp" -> inEnergy = maxOf(inEnergy, energy)
@@ -830,6 +919,7 @@ class WebRtcIntercomManager(
                 post {
                     if (link.closed) return@post
                     if (lost >= 0) link.lostPackets = lost
+                    updateQuality(link, if (rttNominated >= 0) rttNominated else rttAny, lost, recv)
                     // Energi bersifat kumulatif: bandingkan selisihnya dengan pembacaan sebelumnya
                     if (inEnergy >= 0) {
                         link.inActive = link.lastInEnergy >= 0 && inEnergy - link.lastInEnergy > ENERGY_DELTA
@@ -910,6 +1000,7 @@ class WebRtcIntercomManager(
     }
 
     private companion object {
+        const val STATUS_MAGIC: Byte = 0x53 // 'S': awal paket status baterai di saluran "status"
         /** Selisih totalAudioEnergy per 250 ms yang dianggap "ada suara" (≈ tingkat audio 0,02). */
         const val ENERGY_DELTA = 1e-4
         @Volatile var factoryInitialized = false

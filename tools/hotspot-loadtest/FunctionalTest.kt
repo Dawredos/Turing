@@ -27,6 +27,10 @@ class Rec : HotspotClient.Listener {
     val chat = CopyOnWriteArrayList<Pair<String, String>>()
     val music = CopyOnWriteArrayList<Pair<String, ByteArray>>()
     val states = CopyOnWriteArrayList<HotspotClient.State>()
+    val status = CopyOnWriteArrayList<Triple<String, Int, Boolean>>()
+    @Volatile var peerRtts: Map<String, Int> = emptyMap()
+    override fun onStatus(srcId: String, batteryPct: Int, charging: Boolean) { status += Triple(srcId, batteryPct, charging) }
+    override fun onPeerRtts(rtts: Map<String, Int>) { peerRtts = rtts }
     override fun onState(state: HotspotClient.State, detail: String?) { this.state = state; this.detail = detail; states += state }
     override fun onRoster(peers: List<HsPeer>) { roster = peers }
     override fun onAudio(srcId: String, pcm: ByteArray) { audio += srcId to pcm }
@@ -37,6 +41,10 @@ class Rec : HotspotClient.Listener {
 
 class HostRec : HotspotServer.Listener {
     @Volatile var clients: List<HsPeer> = emptyList()
+    val status = CopyOnWriteArrayList<Triple<String, Int, Boolean>>()
+    @Volatile var rtts: Map<String, Int> = emptyMap()
+    override fun onStatus(srcId: String, batteryPct: Int, charging: Boolean) { status += Triple(srcId, batteryPct, charging) }
+    override fun onRtts(rtts: Map<String, Int>) { this.rtts = rtts }
     val audio = CopyOnWriteArrayList<Pair<String, ByteArray>>()
     val chat = CopyOnWriteArrayList<Pair<String, String>>()
     val music = CopyOnWriteArrayList<Pair<String, ByteArray>>()
@@ -103,6 +111,19 @@ fun main() {
     check("musik A -> B (15 KB, routing)", ca.sendMusic("RIDERB0001", chunk) && waitFor { rb.music.any { it.first == "RIDERA0001" && it.second.contentEquals(chunk) } })
     check("musik Host -> B", server.sendMusic("RIDERB0001", chunk) && waitFor { rb.music.count { it.first == "HOSTID0001" } == 1 })
     check("musikBacklog kembali 0 setelah terkirim", waitFor { server.musicBacklog("RIDERB0001") == 0L && ca.musicBacklog() == 0L })
+
+    // ---------- 3b. kualitas koneksi (RTT) dan status baterai
+    check("Host mengukur RTT tiap klien (<=5 dtk)", waitFor(6000) { hr.rtts.keys.containsAll(setOf("RIDERA0001", "RIDERB0001")) }, hr.rtts.toString())
+    check("RTT loopback wajar (0..200 ms)", hr.rtts.values.all { it in 0..200 }, hr.rtts.toString())
+    check("klien A menerima tabel RTT Host untuk B", waitFor(6000) { ra.peerRtts.containsKey("RIDERB0001") }, ra.peerRtts.toString())
+    check("klien A punya RTT sendiri ke Host", waitFor(6000) { ca.rttMs >= 0 }, "rtt=${ca.rttMs}")
+    ca.sendStatus(18, false)
+    check("baterai A -> B & Host (di-relay)", waitFor { rb.status.any { it == Triple("RIDERA0001", 18, false) } && hr.status.any { it == Triple("RIDERA0001", 18, false) } })
+    server.sendStatus(77, true)
+    check("baterai Host -> A dan B", waitFor { ra.status.any { it == Triple("HOSTID0001", 77, true) } && rb.status.any { it == Triple("HOSTID0001", 77, true) } })
+    Thread.sleep(300)
+    check("baterai A tidak kembali ke A", ra.status.none { it.first == "RIDERA0001" })
+    check("status baterai nilai di luar rentang dijepit 0..100", run { ca.sendStatus(250, false); waitFor { hr.status.any { it.first == "RIDERA0001" && it.second == 100 } } })
 
     // ---------- 4. reconnect NYATA: proxy TCP yang diputus paksa (mensimulasikan Wi-Fi putus)
     val proxy = CutProxy(port)

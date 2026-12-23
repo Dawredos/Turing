@@ -747,4 +747,19 @@
     <string name="route_output_mismatch">Android belum memakai output yang dipilih. Mencoba lagi…</string>
     <string name="route_output_unsupported">Output Interkom Internet tidak bisa diatur di perangkat ini; mengikuti sistem.</string>
     <string name="route_actual_fmt">Dipakai sistem: %1$s</string>
+
+    <!-- ===== Pengumuman suara, peringatan jarak, kualitas koneksi ===== -->
+    <string name="announce_title">Pengumuman suara</string>
+    <string name="announce_join_leave">Rider bergabung / terputus</string>
+    <string name="announce_battery">Baterai rider rendah</string>
+    <string name="announce_distance">Peringatan rider terlalu jauh</string>
+    <string name="announce_distance_fmt">Batas jarak: %1$d m</string>
+    <string name="announce_test">Tes suara pengumuman</string>
+    <string name="announce_test_text">Tes pengumuman suara MyTuring</string>
+    <string name="announce_tts_not_ready">Mesin suara (Text-to-Speech) belum siap di perangkat ini.</string>
+    <string name="peer_rtt_fmt">%1$d ms</string>
+    <string name="peer_battery_fmt">baterai %1$d%%</string>
+    <string name="peer_battery_charging_fmt">baterai %1$d%% (mengisi)</string>
+    <string name="peer_quality_unknown">belum terukur</string>
+    <string name="peer_quality_poor_silent">tidak merespons</string>
 </resources>

@@ -61,6 +61,7 @@ class RadarController(app: Application, private val scope: CoroutineScope) {
     // Status kirim terakhir (kebijakan kirim Mode Internet)
     private var lastSentLoc: Location? = null
     private var lastSentAt = 0L          // SystemClock.elapsedRealtime()
+    @Volatile private var lastOfflineSentAt = 0L // idem, khusus kirim Mode Offline
     private var lastSentSpeedMs = 0f
     private var lastSentSos = false
 
@@ -154,6 +155,14 @@ class RadarController(app: Application, private val scope: CoroutineScope) {
         latest = loc
         val s = _state.value
         if (s.enabled && s.mode == RadarMode.INTERNET) onInternetFix(loc, timerTick = false)
+        else if (s.enabled && s.mode == RadarMode.OFFLINE_P2P) {
+            // Bergerak: kirim tiap fix baru agar rider lain melihat gerakan ~1 dtk, bukan 3 dtk
+            val now = SystemClock.elapsedRealtime()
+            val speed = if (loc.hasSpeed()) loc.speed else null
+            if (OfflineSendPolicy.shouldSendOnFix(now, lastOfflineSentAt, speed) && RadarHub.sendOffline(loc.toFix())) {
+                lastOfflineSentAt = now
+            }
+        }
     }
 
     /** Hapus jejak di server dan hentikan semua pekerjaan (dipanggil saat ViewModel dibuang). */
@@ -177,7 +186,10 @@ class RadarController(app: Application, private val scope: CoroutineScope) {
 
     private suspend fun CoroutineScope.offlineLoop() {
         while (isActive) {
-            latest?.let { RadarHub.sendOffline(it.toFix()) }
+            val now = SystemClock.elapsedRealtime()
+            if (OfflineSendPolicy.shouldSendOnHeartbeat(now, lastOfflineSentAt)) {
+                latest?.let { if (RadarHub.sendOffline(it.toFix())) lastOfflineSentAt = now }
+            }
             delay(RadarConfig.OFFLINE_SEND_INTERVAL_MS)
         }
     }
@@ -315,6 +327,7 @@ class RadarController(app: Application, private val scope: CoroutineScope) {
             else -> internetFriends.filter { now - it.updatedAt < RadarConfig.STALE_INTERNET_MS }
         }
         val sorted = list.sortedBy { it.name.lowercase() }
+        RadarHub.setInternetFriends(if (s.enabled && s.mode == RadarMode.INTERNET) sorted else emptyList())
         _state.update { st ->
             val base = if (syncedAt != null) st.copy(lastSyncMs = syncedAt) else st
             if (base.friends == sorted) base else base.copy(friends = sorted)

@@ -38,6 +38,10 @@ class HotspotServer(
         fun onLocation(srcId: String, data: ByteArray)
         fun onChat(srcId: String, data: ByteArray)
         fun onMusic(srcId: String, data: ByteArray)
+        /** Status baterai seorang klien (tambahan; boleh diabaikan). */
+        fun onStatus(srcId: String, batteryPct: Int, charging: Boolean) {}
+        /** RTT Host<->tiap klien (ms), tiap ±2 dtk. Klien yang belum terukur tidak disertakan. */
+        fun onRtts(rtts: Map<String, Int>) {}
     }
 
     private inner class Conn(val socket: Socket) {
@@ -45,6 +49,7 @@ class HotspotServer(
         @Volatile var name = ""
         @Volatile var lastRx = System.nanoTime()
         @Volatile var closed = false
+        @Volatile var rttMs = -1L
         val outbox = Outbox()
 
         fun close() {
@@ -146,6 +151,18 @@ class HotspotServer(
 
     fun musicBacklog(destId: String): Long = byId[destId]?.outbox?.musicBytes ?: 0L
 
+    /** Kirim status baterai Host ke semua klien. */
+    fun sendStatus(batteryPct: Int, charging: Boolean) {
+        val l = snapshot
+        if (l.isEmpty()) return
+        val f = HsProto.frame(HsProto.T_STATUS, HsProto.str(hostId), byteArrayOf(batteryPct.coerceIn(0, 100).toByte(), if (charging) 1 else 0))
+        for (c in l) c.outbox.putControl(f)
+    }
+
+    /** RTT terakhir (ms) tiap klien yang sudah terukur. */
+    fun rtts(): Map<String, Int> =
+        snapshot.filter { it.rttMs >= 0 }.associate { it.id to it.rttMs.coerceAtMost(0xFFFE).toInt() }
+
     fun peerIds(): List<String> = snapshot.map { it.id }
 
     // ---------------------------------------------------------------- terima
@@ -246,7 +263,22 @@ class HotspotServer(
     private fun dispatch(c: Conn, f: HsProto.Frame) {
         when (f.type) {
             HsProto.T_PING -> c.outbox.putUrgent(HsProto.frame(HsProto.T_PONG, f.body))
-            HsProto.T_PONG -> Unit
+            HsProto.T_PONG -> {
+                val raw = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - Rd(f.body).i64())
+                val prev = c.rttMs
+                c.rttMs = if (prev < 0) raw else (prev * 7 + raw * 3) / 10 // rata-rata bergerak: tidak meloncat
+            }
+            HsProto.T_STATUS -> {
+                val r = Rd(f.body)
+                val pct = r.u8().coerceIn(0, 100)
+                val chg = r.u8() != 0
+                listener.onStatus(c.id, pct, chg)
+                val l = snapshot
+                if (l.size >= 2) {
+                    val out = HsProto.frame(HsProto.T_STATUS, HsProto.str(c.id), byteArrayOf(pct.toByte(), if (chg) 1 else 0))
+                    for (o in l) if (o !== c) o.outbox.putControl(out)
+                }
+            }
             HsProto.T_AUDIO -> {
                 listener.onAudio(c.id, f.body)
                 relay(HsProto.T_AUDIO, c, f.body, audio = true)
@@ -310,6 +342,27 @@ class HotspotServer(
         val now = System.nanoTime()
         val limit = TimeUnit.MILLISECONDS.toNanos(HsProto.DEAD_AFTER_MS)
         for (c in snapshot) if (now - c.lastRx > limit) { log("timeout: ${c.id}"); c.close() }
+        publishQuality(now)
+    }
+
+    /** Ping tiap klien (untuk RTT) lalu siarkan tabel RTT ke semua klien agar mereka bisa menilai jalur ke rider lain. */
+    private fun publishQuality(now: Long) {
+        val l = snapshot
+        if (l.isEmpty()) return
+        val ping = HsProto.frame(HsProto.T_PING, HsProto.i64(now))
+        for (c in l) c.outbox.putUrgent(ping)
+        val known = l.filter { it.rttMs >= 0 }
+        listener.onRtts(known.associate { it.id to it.rttMs.coerceAtMost(0xFFFE).toInt() })
+        if (l.size < 2) return
+        val parts = ArrayList<ByteArray>(l.size * 2 + 1)
+        parts += byteArrayOf((l.size shr 8).toByte(), l.size.toByte())
+        for (c in l) {
+            parts += HsProto.str(c.id)
+            val v = if (c.rttMs < 0) 0xFFFF else c.rttMs.coerceAtMost(0xFFFE).toInt()
+            parts += byteArrayOf((v shr 8).toByte(), v.toByte())
+        }
+        val q = HsProto.frame(HsProto.T_QUALITY, *parts.toTypedArray())
+        for (c in l) c.outbox.putControl(q)
     }
 
     // ---------------------------------------------------------------- anti tebak token

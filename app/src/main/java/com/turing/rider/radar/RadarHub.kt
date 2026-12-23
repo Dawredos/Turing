@@ -17,6 +17,11 @@ object RadarHub {
     private val _offlineFriends = MutableStateFlow<Map<String, Friend>>(emptyMap())
     val offlineFriends: StateFlow<Map<String, Friend>> = _offlineFriends.asStateFlow()
 
+    private val _internetFriends = MutableStateFlow<List<Friend>>(emptyList())
+    /** Posisi rider mode Internet (diisi RadarController). Dipakai peringatan jarak interkom; kosong bila radar mati. */
+    val internetFriends: StateFlow<List<Friend>> = _internetFriends.asStateFlow()
+    fun setInternetFriends(list: List<Friend>) { _internetFriends.value = list }
+
     private val _linkActive = MutableStateFlow(false)
     val linkActive: StateFlow<Boolean> = _linkActive.asStateFlow()
 

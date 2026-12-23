@@ -55,6 +55,12 @@ object RadarConfig {
     /** Jeda kirim posisi di Mode Offline (P2P tidak memakai kuota). */
     const val OFFLINE_SEND_INTERVAL_MS = 3_000L
 
+    /**
+     * Mode Offline saat BERGERAK: kirim tiap fix GPS baru (GPS memperbarui ±1 dtk), dengan jeda minimal ini agar fix yang
+     * datang berdempetan tidak dikirim dobel. Saat diam tetap detak [OFFLINE_SEND_INTERVAL_MS].
+     */
+    const val OFFLINE_MOVING_MIN_GAP_MS = 900L
+
     /** Teman dianggap ONLINE jika posisi terakhirnya lebih baru dari ini; lewat itu tampil OFFLINE (abu-abu). */
     const val ONLINE_P2P_MS = 12_000L
     const val ONLINE_INTERNET_MS = 70_000L // jauh di atas detak 15 dtk: toleran terhadap Doze/sinyal lemah

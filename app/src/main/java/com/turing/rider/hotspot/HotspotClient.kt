@@ -33,6 +33,10 @@ class HotspotClient(
         fun onLocation(srcId: String, data: ByteArray)
         fun onChat(srcId: String, data: ByteArray)
         fun onMusic(srcId: String, data: ByteArray)
+        /** Status baterai rider lain (tambahan; boleh diabaikan). */
+        fun onStatus(srcId: String, batteryPct: Int, charging: Boolean) {}
+        /** RTT Host<->tiap klien lain (ms) menurut Host, tiap ±2 dtk. */
+        fun onPeerRtts(rtts: Map<String, Int>) {}
     }
 
     @Volatile private var running = false
@@ -81,6 +85,11 @@ class HotspotClient(
     fun sendChat(destId: String, data: ByteArray): Boolean {
         if (destId !in roster) return false
         return outbox?.putControl(HsProto.frame(HsProto.T_CHAT, HsProto.str(destId), data)) ?: false
+    }
+
+    /** Kirim status baterai kita ke semua rider (di-relay Host). */
+    fun sendStatus(batteryPct: Int, charging: Boolean) {
+        outbox?.putControl(HsProto.frame(HsProto.T_STATUS, byteArrayOf(batteryPct.coerceIn(0, 100).toByte(), if (charging) 1 else 0)))
     }
 
     fun sendMusic(destId: String, data: ByteArray): Boolean {
@@ -253,6 +262,22 @@ class HotspotClient(
             HsProto.T_PONG -> {
                 val sent = Rd(f.body).i64()
                 rttMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - sent)
+            }
+            HsProto.T_STATUS -> {
+                val r = Rd(f.body)
+                val src = r.str()
+                listener.onStatus(src, r.u8().coerceIn(0, 100), r.u8() != 0)
+            }
+            HsProto.T_QUALITY -> {
+                val r = Rd(f.body)
+                val n = (r.u8() shl 8) or r.u8()
+                val m = HashMap<String, Int>()
+                repeat(n) {
+                    val id = r.str()
+                    val v = (r.u8() shl 8) or r.u8()
+                    if (v != 0xFFFF) m[id] = v
+                }
+                listener.onPeerRtts(m)
             }
             HsProto.T_AUDIO, HsProto.T_LOCATION, HsProto.T_CHAT, HsProto.T_MUSIC -> {
                 val r = Rd(f.body)
