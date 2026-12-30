@@ -26,6 +26,12 @@
             android:text="@string/hist_reset" android:visibility="gone" />
     </LinearLayout>
 
+    <com.google.android.material.button.MaterialButton android:id="@+id/btnCustomTrip"
+        style="@style/Widget.Material3.Button.TonalButton"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginStart="16dp" android:layout_marginEnd="16dp" android:layout_marginTop="8dp"
+        android:minHeight="52dp" android:text="@string/custom_open" />
+
     <TextView android:id="@+id/tvSummary" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:padding="16dp" android:textColor="@color/turing_text_secondary" android:textSize="14sp" />
 

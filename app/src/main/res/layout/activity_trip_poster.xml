@@ -47,6 +47,40 @@
                     android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/poster_style_minimal" />
                 <com.google.android.material.chip.Chip android:id="@+id/chipStyle2" style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/poster_style_card" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipStyle3" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/poster_style_motogp" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipStyle4" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/poster_style_neon" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipStyle5" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/poster_style_retro" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipStyle6" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/poster_style_blueprint" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipStyle7" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/poster_style_topo" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipStyle8" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/poster_style_racing" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipStyle9" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/poster_style_passport" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipStyle10" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/poster_style_polaroid" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipStyle11" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/poster_style_ticket" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipStyle12" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/poster_style_speedo" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipStyle13" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/poster_style_hud" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipStyle14" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/poster_style_carbon" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipStyle15" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/poster_style_adventure" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipStyle16" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/poster_style_editorial" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipStyle17" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/poster_style_pastel" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipStyle18" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/poster_style_arcade" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipStyle19" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/poster_style_mountain" />
             </com.google.android.material.chip.ChipGroup>
 
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp"
@@ -90,6 +124,9 @@
                     android:layout_width="wrap_content" android:layout_height="wrap_content" android:checked="true" android:text="@string/poster_d_dest" />
                 <com.google.android.material.chip.Chip android:id="@+id/chipRider" style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content" android:layout_height="wrap_content" android:checked="true" android:text="@string/poster_d_rider" />
+                <com.google.android.material.chip.Chip android:id="@+id/chipStops" style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:checked="true"
+                    android:visibility="gone" android:text="@string/poster_d_stops" />
             </com.google.android.material.chip.ChipGroup>
 
             <TextView android:id="@+id/tvNoRoute" android:layout_width="match_parent" android:layout_height="wrap_content"

@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/customRoot"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/turing_background" android:orientation="vertical">
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/toolbar"
+        android:layout_width="match_parent" android:layout_height="?attr/actionBarSize"
+        android:background="@color/turing_surface"
+        app:navigationIcon="@drawable/ic_arrow_back" app:navigationIconTint="@color/turing_dark"
+        app:title="@string/custom_title" app:titleTextColor="@color/turing_text_primary" />
+
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:clipToPadding="false" android:paddingBottom="24dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:padding="16dp">
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/custom_sec_route" android:textAppearance="@style/TextAppearance.Turing.Label" />
+
+            <LinearLayout android:id="@+id/llPoints" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="vertical" />
+            <TextView android:id="@+id/tvPointsEmpty" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:paddingTop="8dp" android:paddingBottom="8dp" android:text="@string/custom_points_empty"
+                android:textColor="@color/turing_text_secondary" android:textSize="14sp" />
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnAddSearch"
+                    style="?attr/materialButtonOutlinedStyle" android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_marginEnd="4dp" android:layout_weight="1" android:minHeight="48dp"
+                    android:text="@string/custom_add_search" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnAddMap"
+                    style="?attr/materialButtonOutlinedStyle" android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_marginEnd="4dp" android:layout_marginStart="4dp" android:layout_weight="1" android:minHeight="48dp"
+                    android:text="@string/custom_add_map" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnAddHere"
+                    style="?attr/materialButtonOutlinedStyle" android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp" android:layout_weight="1" android:minHeight="48dp"
+                    android:text="@string/custom_add_here" />
+            </LinearLayout>
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="20dp"
+                android:text="@string/custom_sec_params" android:textAppearance="@style/TextAppearance.Turing.Label" />
+
+            <com.google.android.material.textfield.TextInputLayout android:id="@+id/tilAvg"
+                style="?attr/textInputOutlinedStyle" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:hint="@string/custom_avg_hint">
+                <com.google.android.material.textfield.TextInputEditText android:id="@+id/etAvg"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="number" android:maxLength="3" android:text="50" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout android:id="@+id/tilMax"
+                style="?attr/textInputOutlinedStyle" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:hint="@string/custom_max_hint">
+                <com.google.android.material.textfield.TextInputEditText android:id="@+id/etMax"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="number" android:maxLength="3" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout android:id="@+id/tilDistance"
+                style="?attr/textInputOutlinedStyle" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:hint="@string/custom_dist_hint">
+                <com.google.android.material.textfield.TextInputEditText android:id="@+id/etDistance"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="numberDecimal" android:maxLength="7" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="12dp" android:gravity="center_vertical" android:orientation="horizontal">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:text="@string/custom_stops_label" android:textColor="@color/turing_text_primary" android:textSize="16sp" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnStopsMinus"
+                    style="?attr/materialButtonOutlinedStyle" android:layout_width="48dp" android:layout_height="48dp"
+                    android:insetLeft="0dp" android:insetRight="0dp" android:minWidth="0dp" android:padding="0dp" android:text="&#8722;" />
+                <TextView android:id="@+id/tvStops" android:layout_width="56dp" android:layout_height="wrap_content"
+                    android:gravity="center" android:textColor="@color/turing_text_primary" android:textSize="20sp" android:textStyle="bold" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnStopsPlus"
+                    style="?attr/materialButtonOutlinedStyle" android:layout_width="48dp" android:layout_height="48dp"
+                    android:insetLeft="0dp" android:insetRight="0dp" android:minWidth="0dp" android:padding="0dp" android:text="+" />
+            </LinearLayout>
+
+            <com.google.android.material.textfield.TextInputLayout android:id="@+id/tilStopMin"
+                style="?attr/textInputOutlinedStyle" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:hint="@string/custom_stop_min_hint">
+                <com.google.android.material.textfield.TextInputEditText android:id="@+id/etStopMin"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="number" android:maxLength="3" android:text="15" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.button.MaterialButton android:id="@+id/btnDate"
+                style="?attr/materialButtonOutlinedStyle" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="12dp" android:minHeight="52dp" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/swSave"
+                android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp"
+                android:minHeight="52dp" android:text="@string/custom_save_title" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/custom_save_hint" android:textColor="@color/turing_text_secondary" android:textSize="13sp" />
+
+            <com.google.android.material.button.MaterialButton android:id="@+id/btnCompute"
+                style="?attr/materialButtonOutlinedStyle" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="20dp" android:minHeight="52dp" android:text="@string/custom_compute" />
+            <ProgressBar android:id="@+id/pbRoute" style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent" android:layout_height="wrap_content" android:indeterminate="true"
+                android:visibility="gone" />
+            <TextView android:id="@+id/tvRouteInfo" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:paddingTop="6dp" android:textColor="@color/turing_text_secondary" android:textSize="14sp" />
+
+            <com.google.android.material.button.MaterialButton android:id="@+id/btnCreate"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="16dp" android:minHeight="56dp" android:text="@string/custom_create" />
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

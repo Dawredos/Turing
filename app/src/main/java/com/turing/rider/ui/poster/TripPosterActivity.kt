@@ -25,6 +25,10 @@ import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import com.turing.rider.R
+import com.turing.rider.customtrip.CustomTrip
+import com.turing.rider.customtrip.CustomTripStore
+import com.turing.rider.customtrip.TripExtras
+import com.turing.rider.customtrip.toEntity
 import com.turing.rider.data.TripEntity
 import com.turing.rider.data.TuringDatabase
 import com.turing.rider.databinding.ActivityTripPosterBinding
@@ -41,6 +45,8 @@ class TripPosterActivity : AppCompatActivity() {
 
     private lateinit var b: ActivityTripPosterBinding
     private var trip: TripEntity? = null
+    private var extras: TripExtras? = null
+    private lateinit var styleChips: List<com.google.android.material.chip.Chip>
     private var photo: Bitmap? = null
     private var current: Bitmap? = null
     private var renderJob: Job? = null
@@ -72,23 +78,43 @@ class TripPosterActivity : AppCompatActivity() {
         b.btnSave.setOnClickListener { onSave() }
         b.btnShare.setOnClickListener { share() }
         b.etTitle.doAfterTextChanged { render() }
-        listOf(
-            b.chipStyle0, b.chipStyle1, b.chipStyle2, b.chipSize45, b.chipSizeStory, b.chipRoute, b.chipDistance,
-            b.chipDuration, b.chipMax, b.chipAvg, b.chipDate, b.chipDest, b.chipRider
-        ).forEach { it.setOnCheckedChangeListener { _, _ -> render() } }
+        // Indeks chip = nomor gaya: 0..2 gaya lama, 3..19 gaya tambahan
+        styleChips = listOf(
+            b.chipStyle0, b.chipStyle1, b.chipStyle2, b.chipStyle3, b.chipStyle4, b.chipStyle5, b.chipStyle6, b.chipStyle7,
+            b.chipStyle8, b.chipStyle9, b.chipStyle10, b.chipStyle11, b.chipStyle12, b.chipStyle13, b.chipStyle14,
+            b.chipStyle15, b.chipStyle16, b.chipStyle17, b.chipStyle18, b.chipStyle19
+        )
+        (styleChips + listOf(
+            b.chipSize45, b.chipSizeStory, b.chipRoute, b.chipDistance,
+            b.chipDuration, b.chipMax, b.chipAvg, b.chipDate, b.chipDest, b.chipRider, b.chipStops
+        )).forEach { it.setOnCheckedChangeListener { _, _ -> render() } }
 
+        // Perjalanan kustom yang belum disimpan ke riwayat dibawa langsung lewat Intent
+        val customRaw = intent.getStringExtra(EXTRA_CUSTOM_TRIP)
+        if (customRaw != null) {
+            val ct = CustomTrip.decode(customRaw)
+            if (ct == null) { finish(); return }
+            trip = ct.trip.toEntity()
+            extras = ct.extras
+            b.chipStops.isVisible = ct.extras.stops > 0
+            b.tvNoRoute.isVisible = !PosterRenderer.hasRoute(trip!!)
+            render()
+            return
+        }
         val id = intent.getLongExtra(EXTRA_TRIP_ID, 0L)
         lifecycleScope.launch {
             val t = withContext(Dispatchers.IO) { TuringDatabase.get(this@TripPosterActivity).tripDao().byId(id) }
             if (t == null) { finish(); return@launch }
             trip = t
+            extras = CustomTripStore.load(applicationContext, id) // null untuk perjalanan GPS biasa
+            b.chipStops.isVisible = (extras?.stops ?: 0) > 0
             b.tvNoRoute.isVisible = !PosterRenderer.hasRoute(t)
             render()
         }
     }
 
     private fun config() = PosterConfig(
-        style = when { b.chipStyle1.isChecked -> 1; b.chipStyle2.isChecked -> 2; else -> 0 },
+        style = styleChips.indexOfFirst { it.isChecked }.coerceAtLeast(0),
         story = b.chipSizeStory.isChecked,
         title = b.etTitle.text?.toString().orEmpty(),
         showRoute = b.chipRoute.isChecked,
@@ -98,7 +124,8 @@ class TripPosterActivity : AppCompatActivity() {
         showAvg = b.chipAvg.isChecked,
         showDate = b.chipDate.isChecked,
         showDest = b.chipDest.isChecked,
-        showRider = b.chipRider.isChecked
+        showRider = b.chipRider.isChecked,
+        showStops = b.chipStops.isChecked
     )
 
     private fun render() {
@@ -106,9 +133,10 @@ class TripPosterActivity : AppCompatActivity() {
         val cfg = config()
         val ph = photo
         val rider = RiderProfile.name.value
+        val ex = extras
         renderJob?.cancel()
         renderJob = lifecycleScope.launch {
-            val bmp = withContext(Dispatchers.Default) { PosterRenderer.render(applicationContext, t, cfg, ph, rider) }
+            val bmp = withContext(Dispatchers.Default) { PosterRenderer.render(applicationContext, t, cfg, ph, rider, ex) }
             current = bmp
             b.ivPreview.setImageBitmap(bmp)
         }
@@ -197,5 +225,7 @@ class TripPosterActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_TRIP_ID = "trip_id"
+        /** Perjalanan kustom yang belum disimpan (CustomTrip.encode()). */
+        const val EXTRA_CUSTOM_TRIP = "custom_trip"
     }
 }

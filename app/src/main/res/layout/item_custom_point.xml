@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:gravity="center_vertical" android:minHeight="52dp" android:orientation="horizontal">
+
+    <TextView android:id="@+id/tvRole" android:layout_width="72dp" android:layout_height="wrap_content"
+        android:textColor="@color/turing_text_secondary" android:textSize="12sp" android:textStyle="bold" />
+
+    <TextView android:id="@+id/tvName" android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_weight="1" android:ellipsize="end" android:maxLines="2"
+        android:textColor="@color/turing_text_primary" android:textSize="15sp" />
+
+    <com.google.android.material.button.MaterialButton android:id="@+id/btnUp"
+        style="@style/Widget.Material3.Button.TextButton" android:layout_width="44dp" android:layout_height="44dp"
+        android:insetLeft="0dp" android:insetRight="0dp" android:minWidth="0dp" android:padding="0dp" android:text="&#9650;" />
+    <com.google.android.material.button.MaterialButton android:id="@+id/btnDown"
+        style="@style/Widget.Material3.Button.TextButton" android:layout_width="44dp" android:layout_height="44dp"
+        android:insetLeft="0dp" android:insetRight="0dp" android:minWidth="0dp" android:padding="0dp" android:text="&#9660;" />
+    <com.google.android.material.button.MaterialButton android:id="@+id/btnRemove"
+        style="@style/Widget.Material3.Button.TextButton" android:layout_width="44dp" android:layout_height="44dp"
+        android:insetLeft="0dp" android:insetRight="0dp" android:minWidth="0dp" android:padding="0dp" android:text="&#10005;" />
+</LinearLayout>

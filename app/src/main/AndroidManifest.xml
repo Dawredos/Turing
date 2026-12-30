@@ -87,6 +87,17 @@
             android:parentActivityName=".MainActivity" />
 
         <activity
+            android:name=".customtrip.CustomTripActivity"
+            android:exported="false"
+            android:label="@string/custom_title"
+            android:parentActivityName=".ui.profile.TripHistoryActivity" />
+
+        <activity
+            android:name=".customtrip.MapPickActivity"
+            android:exported="false"
+            android:label="@string/map_pick_title" />
+
+        <activity
             android:name=".ui.profile.TripHistoryActivity"
             android:exported="false"
             android:label="@string/hist_title"

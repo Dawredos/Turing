@@ -762,4 +762,69 @@
     <string name="peer_battery_charging_fmt">baterai %1$d%% (mengisi)</string>
     <string name="peer_quality_unknown">belum terukur</string>
     <string name="peer_quality_poor_silent">tidak merespons</string>
+
+    <!-- ===== Template: 17 gaya tambahan + titik berhenti ===== -->
+    <string name="poster_style_motogp">MotoGP</string>
+    <string name="poster_style_neon">Neon</string>
+    <string name="poster_style_retro">Retro Sunset</string>
+    <string name="poster_style_blueprint">Blueprint</string>
+    <string name="poster_style_topo">Topografi</string>
+    <string name="poster_style_racing">Racing</string>
+    <string name="poster_style_passport">Paspor</string>
+    <string name="poster_style_polaroid">Polaroid</string>
+    <string name="poster_style_ticket">Tiket</string>
+    <string name="poster_style_speedo">Speedometer</string>
+    <string name="poster_style_hud">HUD</string>
+    <string name="poster_style_carbon">Karbon</string>
+    <string name="poster_style_adventure">Adventure</string>
+    <string name="poster_style_editorial">Editorial</string>
+    <string name="poster_style_pastel">Pastel</string>
+    <string name="poster_style_arcade">Arcade</string>
+    <string name="poster_style_mountain">Pegunungan</string>
+    <string name="poster_l_stops">TITIK BERHENTI</string>
+    <string name="poster_d_stops">Titik berhenti</string>
+
+    <!-- ===== Kustom perjalanan (simulasi / perjalanan yang tidak sempat direkam) ===== -->
+    <string name="custom_title">Kustom perjalanan</string>
+    <string name="custom_open">Kustom perjalanan (simulasi)</string>
+    <string name="custom_sec_route">Rute: awal, lewat, tujuan</string>
+    <string name="custom_sec_params">Pengaturan perjalanan</string>
+    <string name="custom_points_empty">Tambahkan titik awal, lalu tempat yang dilewati, dan terakhir tujuan.</string>
+    <string name="custom_role_start">AWAL</string>
+    <string name="custom_role_via_fmt">LEWAT %1$d</string>
+    <string name="custom_role_dest">TUJUAN</string>
+    <string name="custom_add_search">Cari tempat</string>
+    <string name="custom_add_map">Pilih di peta</string>
+    <string name="custom_add_here">Lokasi saya</string>
+    <string name="custom_avg_hint">Kecepatan rata-rata (km/j)</string>
+    <string name="custom_max_hint">Kecepatan maks (km/j), kosong = otomatis</string>
+    <string name="custom_dist_hint">Jarak tempuh (km), kosong = ikut rute</string>
+    <string name="custom_stops_label">Jumlah titik berhenti</string>
+    <string name="custom_stop_min_hint">Lama tiap berhenti (menit)</string>
+    <string name="custom_date_fmt">Mulai: %1$s</string>
+    <string name="custom_save_title">Simpan ke riwayat perjalanan</string>
+    <string name="custom_save_hint">Aktif: perjalanan masuk riwayat dan dihitung di statistik (untuk perjalanan yang lupa direkam). Mati: hanya untuk template/simulasi, statistik asli tidak berubah.</string>
+    <string name="custom_compute">Hitung rute</string>
+    <string name="custom_create">Buat template</string>
+    <string name="custom_computing">Menghitung rute…</string>
+    <string name="custom_route_road_fmt">Rute mengikuti jalan: %1$s</string>
+    <string name="custom_route_straight_fmt">Sebagian/seluruh rute memakai garis lurus (tanpa internet atau server rute tidak menjawab): %1$s. Isi jarak tempuh sendiri bila perlu.</string>
+    <string name="custom_search_title">Cari tempat</string>
+    <string name="custom_search_hint">Nama tempat atau alamat</string>
+    <string name="custom_search_go">Cari</string>
+    <string name="custom_search_pick_title">Pilih hasil</string>
+    <string name="custom_search_none">Tempat tidak ditemukan.</string>
+    <string name="custom_search_failed">Pencarian gagal. Periksa koneksi internet.</string>
+    <string name="custom_no_location">Lokasi saat ini belum tersedia. Aktifkan lokasi lalu coba lagi.</string>
+    <string name="custom_my_location">Lokasi saya</string>
+    <string name="custom_picked_point">Titik di peta</string>
+    <string name="custom_err_need_points">Tambahkan minimal titik awal dan tujuan.</string>
+    <string name="custom_err_speed">Kecepatan rata-rata harus antara 5 dan 250 km/j.</string>
+    <string name="custom_err_max_speed">Kecepatan maks harus di atas rata-rata (dan paling tinggi 400 km/j).</string>
+    <string name="custom_err_distance">Jarak tempuh harus antara 0,1 dan 5000 km.</string>
+    <string name="custom_err_stops">Titik berhenti paling banyak 20.</string>
+    <string name="custom_err_stop_min">Lama berhenti paling lama 240 menit.</string>
+    <string name="map_pick_title">Pilih titik di peta</string>
+    <string name="map_pick_confirm">Pilih titik ini</string>
+    <string name="map_pick_resolving">Mencari nama tempat…</string>
 </resources>

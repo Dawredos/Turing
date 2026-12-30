@@ -54,6 +54,7 @@ class TripHistoryActivity : AppCompatActivity() {
         b.rvHistory.adapter = adapter
 
         b.btnDates.setOnClickListener { pickRange() }
+        b.btnCustomTrip.setOnClickListener { startActivity(Intent(this, com.turing.rider.customtrip.CustomTripActivity::class.java)) }
         b.btnResetDates.setOnClickListener { from = null; to = null; refresh() }
         refresh()
     }

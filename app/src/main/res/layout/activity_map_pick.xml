@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/pickRoot"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/turing_background">
+
+    <org.osmdroid.views.MapView android:id="@+id/mapPick"
+        android:layout_width="match_parent" android:layout_height="match_parent" />
+
+    <!-- Penanda di tengah peta: titik yang dipilih = pusat peta -->
+    <ImageView android:layout_width="48dp" android:layout_height="48dp" android:layout_gravity="center"
+        android:layout_marginBottom="24dp" android:importantForAccessibility="no" android:src="@drawable/ic_crosshair" />
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/toolbar"
+        android:layout_width="match_parent" android:layout_height="?attr/actionBarSize"
+        android:layout_gravity="top" android:background="@color/turing_surface"
+        app:navigationIcon="@drawable/ic_arrow_back" app:navigationIconTint="@color/turing_dark"
+        app:title="@string/map_pick_title" app:titleTextColor="@color/turing_text_primary" />
+
+    <com.google.android.material.button.MaterialButton android:id="@+id/btnPickConfirm"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom"
+        android:layout_margin="16dp" android:minHeight="56dp" android:text="@string/map_pick_confirm" />
+</FrameLayout>

@@ -15,6 +15,7 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.text.format.DateFormat
 import com.turing.rider.R
+import com.turing.rider.customtrip.TripExtras
 import com.turing.rider.data.TrackCodec
 import com.turing.rider.data.TripEntity
 import com.turing.rider.ui.profile.formatDuration
@@ -24,7 +25,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 data class PosterConfig(
-    val style: Int = 0,          // 0 Klasik, 1 Minimal, 2 Kartu
+    val style: Int = 0,          // 0 Klasik, 1 Minimal, 2 Kartu, 3..19 gaya tambahan (lihat PosterStyles)
     val story: Boolean = false,  // false = 4:5, true = 9:16
     val title: String = "",
     val showRoute: Boolean = true,
@@ -34,7 +35,9 @@ data class PosterConfig(
     val showAvg: Boolean = true,
     val showDate: Boolean = true,
     val showDest: Boolean = true,
-    val showRider: Boolean = true
+    val showRider: Boolean = true,
+    /** Titik berhenti (hanya perjalanan kustom, hanya gaya baru 3..19). */
+    val showStops: Boolean = true
 )
 
 /** Menggambar template perjalanan (foto latar, rute, detail, watermark) ke Bitmap. Tidak butuh internet. */
@@ -46,33 +49,62 @@ object PosterRenderer {
 
     fun hasRoute(t: TripEntity): Boolean = TrackCodec.decode(t.track).size >= 2
 
-    fun render(ctx: Context, trip: TripEntity, cfg: PosterConfig, photo: Bitmap?, rider: String): Bitmap {
+    fun render(ctx: Context, trip: TripEntity, cfg: PosterConfig, photo: Bitmap?, rider: String, extras: TripExtras? = null): Bitmap {
         val h = if (cfg.story) 1920 else 1350
         val bmp = Bitmap.createBitmap(W, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        drawBackground(c, h, photo)
+        val extra = PosterStyles.isNew(cfg.style)
+        if (!extra) drawBackground(c, h, photo) // gaya baru menggambar latarnya sendiri
 
         val title = cfg.title.trim().ifEmpty { ctx.getString(R.string.poster_default_title) }
         val date = DateFormat.format("d MMMM yyyy", trip.id).toString()
         val stats = ArrayList<Pair<String, String>>()
-        if (cfg.showDistance) stats += ctx.getString(R.string.poster_l_distance) to
-            String.format(Locale("id", "ID"), "%.1f km", trip.distanceM / 1000f)
-        if (cfg.showDuration) stats += ctx.getString(R.string.poster_l_duration) to formatDuration(ctx, trip.durationMs)
-        if (cfg.showMax) stats += ctx.getString(R.string.poster_l_max) to "${trip.maxSpeedKmh} km/j"
+        val typed = ArrayList<PStat>() // untuk gaya baru (bertanda jenis statistik)
+        val avg = extras?.avgKmh?.takeIf { it > 0 }?.toFloat()
+            ?: if (trip.durationMs > 0) trip.distanceM / 1000f / (trip.durationMs / 3_600_000f) else 0f
+        if (cfg.showDistance) {
+            val v = String.format(Locale("id", "ID"), "%.1f km", trip.distanceM / 1000f)
+            stats += ctx.getString(R.string.poster_l_distance) to v
+            typed += PStat(StatKey.DIST, ctx.getString(R.string.poster_l_distance), v)
+        }
+        if (cfg.showDuration) {
+            val v = formatDuration(ctx, trip.durationMs)
+            stats += ctx.getString(R.string.poster_l_duration) to v
+            typed += PStat(StatKey.DUR, ctx.getString(R.string.poster_l_duration), v)
+        }
+        if (cfg.showMax) {
+            val v = "${trip.maxSpeedKmh} km/j"
+            stats += ctx.getString(R.string.poster_l_max) to v
+            typed += PStat(StatKey.MAX, ctx.getString(R.string.poster_l_max), v)
+        }
         if (cfg.showAvg) {
-            val avg = if (trip.durationMs > 0) trip.distanceM / 1000f / (trip.durationMs / 3_600_000f) else 0f
-            stats += ctx.getString(R.string.poster_l_avg) to String.format(Locale("id", "ID"), "%.0f km/j", avg)
+            val v = String.format(Locale("id", "ID"), "%.0f km/j", avg)
+            stats += ctx.getString(R.string.poster_l_avg) to v
+            typed += PStat(StatKey.AVG, ctx.getString(R.string.poster_l_avg), v)
+        }
+        if (cfg.showStops && extras != null && extras.stops > 0) {
+            typed += PStat(StatKey.STOPS, ctx.getString(R.string.poster_l_stops), "${extras.stops}x")
         }
         val dest = if (cfg.showDest && trip.dest.isNotBlank()) trip.dest else ""
         val riderTxt = if (cfg.showRider && rider.isNotBlank()) rider else ""
         val route = if (cfg.showRoute) TrackCodec.decode(trip.track) else emptyList()
 
-        when (cfg.style) {
-            1 -> minimal(c, h, title, date.takeIf { cfg.showDate }, riderTxt, stats, dest, route)
-            2 -> card(c, h, title, date.takeIf { cfg.showDate }, riderTxt, stats, dest, route)
-            else -> classic(c, h, title, date.takeIf { cfg.showDate }, riderTxt, stats, dest, route)
+        if (extra) {
+            val data = PosterData(
+                title = title, date = date.takeIf { cfg.showDate }, rider = riderTxt, stats = typed, dest = dest, route = route,
+                stops = if (cfg.showRoute && cfg.showStops && extras != null) extras.stopPoints else emptyList(),
+                via = extras?.via.orEmpty(), maxKmh = trip.maxSpeedKmh, avgKmh = avg.toInt()
+            )
+            val wm = PosterStyles.draw(cfg.style, c, W, h, data, photo)
+            drawWatermark(c, h, wm)
+        } else {
+            when (cfg.style) {
+                1 -> minimal(c, h, title, date.takeIf { cfg.showDate }, riderTxt, stats, dest, route)
+                2 -> card(c, h, title, date.takeIf { cfg.showDate }, riderTxt, stats, dest, route)
+                else -> classic(c, h, title, date.takeIf { cfg.showDate }, riderTxt, stats, dest, route)
+            }
+            drawWatermark(c, h)
         }
-        drawWatermark(c, h)
         return bmp
     }
 
@@ -98,8 +130,8 @@ object PosterRenderer {
         c.drawRect(0f, 0f, W.toFloat(), h * 0.22f, top)
     }
 
-    private fun drawWatermark(c: Canvas, h: Int) {
-        val p = text(0xFFFFFFFF.toInt(), 30f, bold = true, align = Paint.Align.RIGHT)
+    private fun drawWatermark(c: Canvas, h: Int, color: Int = 0xFFFFFFFF.toInt()) {
+        val p = text(color, 30f, bold = true, align = Paint.Align.RIGHT)
         p.alpha = 235
         c.drawText(WATERMARK, W - 48f, h - 48f, p)
     }
